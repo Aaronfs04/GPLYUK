@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -20,7 +21,7 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
-// Admin Routes (GPL-67, 100, 105) - Stealth Protected
+// Admin Routes (GPL-67, 100, 105, 111) - Stealth Protected
 Route::middleware(['role:admin'])->group(function () {
     Route::get('/admin/kegiatan', function () {
         return Inertia::render('Dashboard', ['role' => 'admin']);
@@ -29,6 +30,11 @@ Route::middleware(['role:admin'])->group(function () {
     Route::get('/admin/dashboard', function () {
         return redirect()->route('admin.events.index');
     })->name('admin.dashboard');
+
+    // User Management (GPL-111, 117, 125)
+    Route::get('/admin/users', [UserController::class, 'index'])->name('admin.users.index');
+    Route::post('/admin/users/managers', [UserController::class, 'storeManager'])->name('admin.users.managers.store');
+    Route::patch('/admin/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('admin.users.toggle-active');
 });
 
 // Manager DPI Routes (GPL-67, 82, 94, 97)
