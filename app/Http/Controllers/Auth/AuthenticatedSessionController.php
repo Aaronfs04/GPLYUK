@@ -35,27 +35,40 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
 
+        // Default role-specific destination
+        $defaultRoute = route('dashboard', absolute: false);
+
         if ($user && $user->role) {
             $roleSlug = $user->role->slug;
 
             if ($roleSlug === 'admin' && Route::has('admin.events.index')) {
-                return redirect()->intended(route('admin.events.index', absolute: false));
-            }
-
-            if (in_array($roleSlug, ['ketua', 'sekretaris', 'bendahara']) && Route::has('attendance.portal')) {
-                return redirect()->intended(route('attendance.portal', absolute: false));
-            }
-
-            if ($roleSlug === 'volunteer' && Route::has('volunteer.dashboard')) {
-                return redirect()->intended(route('volunteer.dashboard', absolute: false));
-            }
-
-            if ($roleSlug === 'pending' && Route::has('volunteer.apply')) {
-                return redirect()->intended(route('volunteer.apply', absolute: false));
+                $defaultRoute = route('admin.events.index', absolute: false);
+            } elseif (in_array($roleSlug, ['ketua', 'sekretaris', 'bendahara']) && Route::has('attendance.portal')) {
+                $defaultRoute = route('attendance.portal', absolute: false);
+            } elseif ($roleSlug === 'volunteer' && Route::has('volunteer.dashboard')) {
+                $defaultRoute = route('volunteer.dashboard', absolute: false);
+            } elseif ($roleSlug === 'pending' && Route::has('volunteer.apply')) {
+                $defaultRoute = route('volunteer.apply', absolute: false);
             }
         }
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Validate intended URL against user role to prevent cross-role 403 bounces
+        $intendedUrl = $request->session()->pull('url.intended');
+
+        if ($intendedUrl && $user) {
+            $intendedPath = parse_url($intendedUrl, PHP_URL_PATH) ?: '';
+
+            $isIllegalAdminAccess = str_starts_with($intendedPath, '/admin') && ! $user->hasRole('admin');
+            $isIllegalManagerAccess = (str_starts_with($intendedPath, '/portal') || str_starts_with($intendedPath, '/manager')) && ! $user->isManager();
+            $isIllegalVolunteerAccess = str_starts_with($intendedPath, '/dashboard/relawan') && ! $user->hasRole('volunteer');
+            $isIllegalPendingAccess = str_starts_with($intendedPath, '/daftar-relawan') && ! $user->hasRole('pending');
+
+            if (! $isIllegalAdminAccess && ! $isIllegalManagerAccess && ! $isIllegalVolunteerAccess && ! $isIllegalPendingAccess && $intendedPath !== '/dashboard') {
+                return redirect()->to($intendedUrl);
+            }
+        }
+
+        return redirect()->to($defaultRoute);
     }
 
     /**
