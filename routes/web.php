@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -14,9 +15,54 @@ Route::get('/', function () {
     ]);
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+// Dynamic role dashboard entrypoint
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
+
+// Admin Routes (GPL-67, 100, 105) - Stealth Protected
+Route::middleware(['role:admin'])->group(function () {
+    Route::get('/admin/kegiatan', function () {
+        return Inertia::render('Dashboard', ['role' => 'admin']);
+    })->name('admin.events.index');
+
+    Route::get('/admin/dashboard', function () {
+        return redirect()->route('admin.events.index');
+    })->name('admin.dashboard');
+});
+
+// Manager DPI Routes (GPL-67, 82, 94, 97)
+Route::middleware(['auth', 'verified', 'role:admin,ketua,sekretaris,bendahara'])->group(function () {
+    Route::get('/portal/presensi', function () {
+        return Inertia::render('Dashboard', ['role' => 'manager']);
+    })->name('attendance.portal');
+
+    Route::get('/manager/dashboard', function () {
+        return redirect()->route('attendance.portal');
+    })->name('manager.dashboard');
+});
+
+// Volunteer Routes (GPL-67, 81, 93)
+Route::middleware(['auth', 'verified', 'role:volunteer'])->group(function () {
+    Route::get('/dashboard/relawan', function () {
+        return Inertia::render('Dashboard', ['role' => 'volunteer']);
+    })->name('volunteer.dashboard');
+
+    Route::get('/volunteer/dashboard', function () {
+        return redirect()->route('volunteer.dashboard');
+    })->name('volunteer.dashboard.alias');
+});
+
+// Calon Relawan / Pending Routes (GPL-67, 70, 115)
+Route::middleware(['auth', 'verified', 'role:pending'])->group(function () {
+    Route::get('/daftar-relawan', function () {
+        return Inertia::render('Dashboard', ['role' => 'pending']);
+    })->name('volunteer.apply');
+
+    Route::get('/pending-approval', function () {
+        return redirect()->route('volunteer.apply');
+    })->name('pending.approval');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
