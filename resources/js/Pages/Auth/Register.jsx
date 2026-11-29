@@ -9,6 +9,7 @@ export default function Register() {
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
+        phone_number: '',
         password: '',
         password_confirmation: '',
     });
@@ -16,7 +17,7 @@ export default function Register() {
     const submit = (e) => {
         e.preventDefault();
 
-        post(route('register'), {
+        post(route('register.store'), {
             onFinish: () => reset('password', 'password_confirmation'),
         });
     };
@@ -61,6 +62,24 @@ export default function Register() {
                 </div>
 
                 <div className="mt-4">
+                    <InputLabel htmlFor="phone_number" value="Nomor WhatsApp" />
+
+                    <TextInput
+                        id="phone_number"
+                        type="tel"
+                        name="phone_number"
+                        value={data.phone_number}
+                        className="mt-1 block w-full"
+                        autoComplete="tel"
+                        placeholder="Contoh: 081234567890"
+                        onChange={(e) => setData('phone_number', e.target.value)}
+                        required
+                    />
+
+                    <InputError message={errors.phone_number} className="mt-2" />
+                </div>
+
+                <div className="mt-4">
                     <InputLabel htmlFor="password" value="Password" />
 
                     <TextInput
@@ -73,6 +92,10 @@ export default function Register() {
                         onChange={(e) => setData('password', e.target.value)}
                         required
                     />
+
+                    <p className="mt-1 text-xs text-gray-500">
+                        Min. 8 karakter, wajib kombinasi huruf besar, huruf kecil, angka, dan simbol (misal: Rahasia!123).
+                    </p>
 
                     <InputError message={errors.password} className="mt-2" />
                 </div>
