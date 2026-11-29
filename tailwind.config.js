@@ -12,8 +12,22 @@ export default {
 
     theme: {
         extend: {
+                colors: {
+                    gpl: {
+                        green: '#46AD75',
+                        darkgreen: '#243824',
+                        dark: '#22392A',
+                        olive: '#85A25E',
+                        yellow: '#FFD966',
+                        orange: '#FF9A4D',
+                        cream: '#FDFBF0',
+                        grey: '#373737',
+                    },
+                },
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                hand: ['"Lazy Dog"', 'cursive'],
+                body: ['Fredoka', 'sans-serif'],
             },
         },
     },
