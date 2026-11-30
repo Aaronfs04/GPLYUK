@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
@@ -36,6 +37,18 @@ Route::middleware(['role:admin'])->group(function () {
     Route::get('/admin/users', [UserController::class, 'index'])->name('admin.users.index');
     Route::post('/admin/users/managers', [UserController::class, 'storeManager'])->name('admin.users.managers.store');
     Route::patch('/admin/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('admin.users.toggle-active');
+
+    // Recruitment Management (GPL-71, 116, 124)
+    Route::get('/admin/rekrutmen', [RecruitmentController::class, 'index'])->name('admin.recruitment.index');
+    Route::patch('/admin/rekrutmen/{application}/decision', [RecruitmentController::class, 'decision'])->name('admin.recruitment.decision');
+});
+
+// CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)
+Route::middleware(['auth'])->group(function () {
+    Route::get('/admin/rekrutmen/{application}/cv-url', [RecruitmentController::class, 'cvUrl'])->name('admin.recruitment.cv-url');
+    Route::get('/admin/rekrutmen/{application}/cv-stream', [RecruitmentController::class, 'streamCv'])
+        ->name('admin.recruitment.cv-stream')
+        ->middleware('signed');
 });
 
 // Manager DPI Routes (GPL-67, 82, 94, 97)
