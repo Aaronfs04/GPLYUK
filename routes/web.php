@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
+use App\Http\Controllers\Volunteer\VolunteerDashboardController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -62,11 +63,9 @@ Route::middleware(['auth', 'verified', 'role:admin,ketua,sekretaris,bendahara'])
     })->name('manager.dashboard');
 });
 
-// Volunteer Routes (GPL-67, 81, 93)
+// Volunteer Routes (GPL-67, 81, 93, 109)
 Route::middleware(['auth', 'verified', 'role:volunteer'])->group(function () {
-    Route::get('/dashboard/relawan', function () {
-        return Inertia::render('Dashboard', ['role' => 'volunteer']);
-    })->name('volunteer.dashboard');
+    Route::get('/dashboard/relawan', [VolunteerDashboardController::class, 'index'])->name('volunteer.dashboard');
 
     Route::get('/volunteer/dashboard', function () {
         return redirect()->route('volunteer.dashboard');
