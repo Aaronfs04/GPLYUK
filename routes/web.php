@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Volunteer\VolunteerApplicationController;
+use App\Http\Controllers\Volunteer\VolunteerDashboardController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -35,24 +39,33 @@ Route::middleware(['role:admin'])->group(function () {
     Route::get('/admin/users', [UserController::class, 'index'])->name('admin.users.index');
     Route::post('/admin/users/managers', [UserController::class, 'storeManager'])->name('admin.users.managers.store');
     Route::patch('/admin/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('admin.users.toggle-active');
+
+    // Recruitment Management (GPL-71, 116, 124)
+    Route::get('/admin/rekrutmen', [RecruitmentController::class, 'index'])->name('admin.recruitment.index');
+    Route::patch('/admin/rekrutmen/{application}/decision', [RecruitmentController::class, 'decision'])->name('admin.recruitment.decision');
+});
+
+// CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)
+Route::middleware(['auth'])->group(function () {
+    Route::get('/admin/rekrutmen/{application}/cv-url', [RecruitmentController::class, 'cvUrl'])->name('admin.recruitment.cv-url');
+    Route::get('/admin/rekrutmen/{application}/cv-stream', [RecruitmentController::class, 'streamCv'])
+        ->name('admin.recruitment.cv-stream')
+        ->middleware('signed');
 });
 
 // Manager DPI Routes (GPL-67, 82, 94, 97)
 Route::middleware(['auth', 'verified', 'role:admin,ketua,sekretaris,bendahara'])->group(function () {
-    Route::get('/portal/presensi', function () {
-        return Inertia::render('Dashboard', ['role' => 'manager']);
-    })->name('attendance.portal');
+    Route::get('/portal/presensi', [AttendanceController::class, 'index'])->name('attendance.portal');
+    Route::post('/portal/presensi/toggle', [AttendanceController::class, 'toggle'])->name('attendance.toggle');
 
     Route::get('/manager/dashboard', function () {
         return redirect()->route('attendance.portal');
     })->name('manager.dashboard');
 });
 
-// Volunteer Routes (GPL-67, 81, 93)
+// Volunteer Routes (GPL-67, 81, 93, 109)
 Route::middleware(['auth', 'verified', 'role:volunteer'])->group(function () {
-    Route::get('/dashboard/relawan', function () {
-        return Inertia::render('Dashboard', ['role' => 'volunteer']);
-    })->name('volunteer.dashboard');
+    Route::get('/dashboard/relawan', [VolunteerDashboardController::class, 'index'])->name('volunteer.dashboard');
 
     Route::get('/volunteer/dashboard', function () {
         return redirect()->route('volunteer.dashboard');
@@ -61,9 +74,8 @@ Route::middleware(['auth', 'verified', 'role:volunteer'])->group(function () {
 
 // Calon Relawan / Pending Routes (GPL-67, 70, 115)
 Route::middleware(['auth', 'verified', 'role:pending'])->group(function () {
-    Route::get('/daftar-relawan', function () {
-        return Inertia::render('Dashboard', ['role' => 'pending']);
-    })->name('volunteer.apply');
+    Route::get('/daftar-relawan', [VolunteerApplicationController::class, 'index'])->name('volunteer.apply');
+    Route::post('/daftar-relawan', [VolunteerApplicationController::class, 'store'])->name('volunteer.apply.store');
 
     Route::get('/pending-approval', function () {
         return redirect()->route('volunteer.apply');

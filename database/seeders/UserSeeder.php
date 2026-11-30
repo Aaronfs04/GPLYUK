@@ -101,15 +101,57 @@ class UserSeeder extends Seeder
             'updated_at' => $now,
         ]);
 
-        // 6. Sample Volunteer (tergabung di Divisi Acara)
+        // 6. Sample Volunteers di Berbagai Divisi
         DB::table('users')->insertGetId([
-            'name' => 'Volunteer Fulan',
+            'name' => 'Volunteer Fulan (Acara)',
             'email' => 'volunteer@gplyuk.com',
             'password' => $password,
             'phone_number' => '089876543210',
             'role_id' => $roles['volunteer'],
             'division_id' => $divisions['acara'] ?? null,
             'position' => 'Anggota Divisi Acara',
+            'is_active' => true,
+            'email_verified_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('users')->insertGetId([
+            'name' => 'Rina Humas',
+            'email' => 'humas@gplyuk.com',
+            'password' => $password,
+            'phone_number' => '089876543211',
+            'role_id' => $roles['volunteer'],
+            'division_id' => $divisions['humas'] ?? null,
+            'position' => 'Anggota Divisi Humas',
+            'is_active' => true,
+            'email_verified_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('users')->insertGetId([
+            'name' => 'Bambang Logistik',
+            'email' => 'logistik@gplyuk.com',
+            'password' => $password,
+            'phone_number' => '089876543212',
+            'role_id' => $roles['volunteer'],
+            'division_id' => $divisions['logistik'] ?? null,
+            'position' => 'Anggota Divisi Logistik',
+            'is_active' => true,
+            'email_verified_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('users')->insertGetId([
+            'name' => 'Doni Operasional',
+            'email' => 'operasional@gplyuk.com',
+            'password' => $password,
+            'phone_number' => '089876543213',
+            'role_id' => $roles['volunteer'],
+            'division_id' => $divisions['operasional'] ?? null,
+            'position' => 'Anggota Divisi Operasional',
             'is_active' => true,
             'email_verified_at' => $now,
             'created_at' => $now,
