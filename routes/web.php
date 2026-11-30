@@ -1,12 +1,16 @@
 <?php
 
+use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\OrgMemberController;
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicArticleController;
 use App\Http\Controllers\PublicEventController;
+use App\Http\Controllers\PublicOrgStructureController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use App\Http\Controllers\Volunteer\VolunteerDashboardController;
 use Illuminate\Foundation\Application;
@@ -27,6 +31,13 @@ Route::get('/kegiatan', [PublicEventController::class, 'index'])->name('events.i
 Route::get('/kegiatan/{event:slug}', [PublicEventController::class, 'show'])->name('events.show');
 Route::post('/kegiatan/{event:slug}/daftar', [PublicEventController::class, 'register'])->name('events.register');
 
+// Public Dynamic Org Structure (GPL-68, 114, 119)
+Route::get('/struktur-organisasi', [PublicOrgStructureController::class, 'index'])->name('org-structure.index');
+
+// Public Articles & Paper Reader (GPL-103, 112, 118)
+Route::get('/artikel', [PublicArticleController::class, 'index'])->name('articles.index');
+Route::get('/artikel/{article:slug}', [PublicArticleController::class, 'show'])->name('articles.show');
+
 // Dynamic role dashboard entrypoint
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
@@ -45,6 +56,9 @@ Route::middleware(['role:admin'])->group(function () {
     Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/accept', [EventController::class, 'acceptRegistrant'])->name('admin.events.registrants.accept');
     Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/reject', [EventController::class, 'rejectRegistrant'])->name('admin.events.registrants.reject');
 
+    // Event Report Export (GPL-98, 123)
+    Route::get('/admin/kegiatan/{event}/export', [EventController::class, 'export'])->name('admin.events.export');
+
     Route::get('/admin/dashboard', function () {
         return redirect()->route('admin.events.index');
     })->name('admin.dashboard');
@@ -57,6 +71,18 @@ Route::middleware(['role:admin'])->group(function () {
     // Recruitment Management (GPL-71, 116, 124)
     Route::get('/admin/rekrutmen', [RecruitmentController::class, 'index'])->name('admin.recruitment.index');
     Route::patch('/admin/rekrutmen/{application}/decision', [RecruitmentController::class, 'decision'])->name('admin.recruitment.decision');
+
+    // CMS Org Members (GPL-68, 113, 125)
+    Route::get('/admin/cms/org-members', [OrgMemberController::class, 'index'])->name('admin.org-members.index');
+    Route::post('/admin/cms/org-members', [OrgMemberController::class, 'store'])->name('admin.org-members.store');
+    Route::put('/admin/cms/org-members/{orgMember}', [OrgMemberController::class, 'update'])->name('admin.org-members.update');
+    Route::delete('/admin/cms/org-members/{orgMember}', [OrgMemberController::class, 'destroy'])->name('admin.org-members.destroy');
+
+    // CMS Articles & Papers (GPL-112, 113, 125)
+    Route::get('/admin/cms/articles', [ArticleController::class, 'index'])->name('admin.articles.index');
+    Route::post('/admin/cms/articles', [ArticleController::class, 'store'])->name('admin.articles.store');
+    Route::put('/admin/cms/articles/{article}', [ArticleController::class, 'update'])->name('admin.articles.update');
+    Route::delete('/admin/cms/articles/{article}', [ArticleController::class, 'destroy'])->name('admin.articles.destroy');
 });
 
 // CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)

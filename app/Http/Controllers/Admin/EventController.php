@@ -8,12 +8,14 @@ use App\Http\Requests\Admin\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Services\EventRegistrationService;
+use App\Services\EventReportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
 {
@@ -251,5 +253,18 @@ class EventController extends Controller
         $this->registrationService->rejectGuest($registration, $note);
 
         return redirect()->back()->with('success', "Pendaftar {$registration->guest_name} ditolak.");
+    }
+
+    /**
+     * Export event registrations and attendance report (10 official columns). (GPL-98)
+     */
+    public function export(Request $request, Event $event, EventReportExportService $exportService): StreamedResponse
+    {
+        $format = $request->query('format', 'xlsx');
+        if (! in_array($format, ['xlsx', 'csv'])) {
+            $format = 'csv';
+        }
+
+        return $exportService->export($event, $format);
     }
 }
