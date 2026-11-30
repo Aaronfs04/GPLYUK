@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use Illuminate\Foundation\Application;
@@ -53,9 +54,8 @@ Route::middleware(['auth'])->group(function () {
 
 // Manager DPI Routes (GPL-67, 82, 94, 97)
 Route::middleware(['auth', 'verified', 'role:admin,ketua,sekretaris,bendahara'])->group(function () {
-    Route::get('/portal/presensi', function () {
-        return Inertia::render('Dashboard', ['role' => 'manager']);
-    })->name('attendance.portal');
+    Route::get('/portal/presensi', [AttendanceController::class, 'index'])->name('attendance.portal');
+    Route::post('/portal/presensi/toggle', [AttendanceController::class, 'toggle'])->name('attendance.toggle');
 
     Route::get('/manager/dashboard', function () {
         return redirect()->route('attendance.portal');
