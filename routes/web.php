@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -61,9 +62,8 @@ Route::middleware(['auth', 'verified', 'role:volunteer'])->group(function () {
 
 // Calon Relawan / Pending Routes (GPL-67, 70, 115)
 Route::middleware(['auth', 'verified', 'role:pending'])->group(function () {
-    Route::get('/daftar-relawan', function () {
-        return Inertia::render('Dashboard', ['role' => 'pending']);
-    })->name('volunteer.apply');
+    Route::get('/daftar-relawan', [VolunteerApplicationController::class, 'index'])->name('volunteer.apply');
+    Route::post('/daftar-relawan', [VolunteerApplicationController::class, 'store'])->name('volunteer.apply.store');
 
     Route::get('/pending-approval', function () {
         return redirect()->route('volunteer.apply');
