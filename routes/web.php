@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicEventController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use App\Http\Controllers\Volunteer\VolunteerDashboardController;
 use Illuminate\Foundation\Application;
@@ -20,16 +22,28 @@ Route::get('/', function () {
     ]);
 });
 
+// Public Event Catalog & Registration (GPL-86, 92, 102, 107, 108, 121)
+Route::get('/kegiatan', [PublicEventController::class, 'index'])->name('events.index');
+Route::get('/kegiatan/{event:slug}', [PublicEventController::class, 'show'])->name('events.show');
+Route::post('/kegiatan/{event:slug}/daftar', [PublicEventController::class, 'register'])->name('events.register');
+
 // Dynamic role dashboard entrypoint
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
-// Admin Routes (GPL-67, 100, 105, 111) - Stealth Protected
+// Admin Routes (GPL-67, 100, 105, 106, 111) - Stealth Protected
 Route::middleware(['role:admin'])->group(function () {
-    Route::get('/admin/kegiatan', function () {
-        return Inertia::render('Dashboard', ['role' => 'admin']);
-    })->name('admin.events.index');
+    // Event Management (GPL-105, 123)
+    Route::get('/admin/kegiatan', [EventController::class, 'index'])->name('admin.events.index');
+    Route::post('/admin/kegiatan', [EventController::class, 'store'])->name('admin.events.store');
+    Route::put('/admin/kegiatan/{event}', [EventController::class, 'update'])->name('admin.events.update');
+    Route::delete('/admin/kegiatan/{event}', [EventController::class, 'destroy'])->name('admin.events.destroy');
+
+    // Registrant Management & Guest Approval (GPL-106, 123)
+    Route::get('/admin/kegiatan/{event}/pendaftar', [EventController::class, 'registrants'])->name('admin.events.registrants');
+    Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/accept', [EventController::class, 'acceptRegistrant'])->name('admin.events.registrants.accept');
+    Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/reject', [EventController::class, 'rejectRegistrant'])->name('admin.events.registrants.reject');
 
     Route::get('/admin/dashboard', function () {
         return redirect()->route('admin.events.index');
