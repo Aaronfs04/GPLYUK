@@ -32,8 +32,8 @@ class EventRegistrantManagementTest extends TestCase
             'role_id' => $adminRole->id,
             'phone_number' => '628111111111',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->admin->forceFill(['email_verified_at' => now()])->save();
 
         $this->volunteer = User::create([
             'name' => 'Volunteer Fulan',
@@ -42,8 +42,8 @@ class EventRegistrantManagementTest extends TestCase
             'role_id' => $volunteerRole->id,
             'phone_number' => '628222222222',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->volunteer->forceFill(['email_verified_at' => now()])->save();
     }
 
     public function test_admin_can_view_event_registrants_page(): void

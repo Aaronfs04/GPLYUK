@@ -7,9 +7,43 @@ import { useState } from 'react';
 
 export default function AuthenticatedLayout({ header, children }) {
     const user = usePage().props.auth.user;
+    const roleSlug = user?.role?.slug;
 
     const [showingNavigationDropdown, setShowingNavigationDropdown] =
         useState(false);
+
+    // ponytail: role-aware nav items driven by config array instead of duplicated JSX
+    const navItems = (() => {
+        if (roleSlug === 'admin') {
+            return [
+                { label: 'Kegiatan', routeName: 'admin.events.index', match: 'admin.events.*' },
+                { label: 'Rekrutmen', routeName: 'admin.recruitment.index', match: 'admin.recruitment.*' },
+                { label: 'Users', routeName: 'admin.users.index', match: 'admin.users.*' },
+                { label: 'Struktur Org', routeName: 'admin.org-members.index', match: 'admin.org-members.*' },
+                { label: 'Artikel', routeName: 'admin.articles.index', match: 'admin.articles.*' },
+                { label: 'Presensi', routeName: 'attendance.portal', match: 'attendance.*' },
+            ];
+        }
+        if (['ketua', 'sekretaris', 'bendahara'].includes(roleSlug)) {
+            return [
+                { label: 'Presensi', routeName: 'attendance.portal', match: 'attendance.*' },
+                { label: 'Katalog Kegiatan', routeName: 'events.index', match: 'events.*' },
+            ];
+        }
+        if (roleSlug === 'volunteer') {
+            return [
+                { label: 'Dashboard', routeName: 'volunteer.dashboard', match: 'volunteer.dashboard*' },
+                { label: 'Katalog Kegiatan', routeName: 'events.index', match: 'events.*' },
+            ];
+        }
+        if (roleSlug === 'pending') {
+            return [
+                { label: 'Daftar Relawan', routeName: 'volunteer.apply', match: 'volunteer.apply*' },
+                { label: 'Katalog Kegiatan', routeName: 'events.index', match: 'events.*' },
+            ];
+        }
+        return [{ label: 'Dashboard', routeName: 'dashboard', match: 'dashboard' }];
+    })();
 
     return (
         <div className="min-h-screen bg-gray-100">
@@ -23,13 +57,16 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </Link>
                             </div>
 
-                            <div className="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                                <NavLink
-                                    href={route('dashboard')}
-                                    active={route().current('dashboard')}
-                                >
-                                    Dashboard
-                                </NavLink>
+                            <div className="hidden space-x-6 sm:-my-px sm:ms-8 sm:flex">
+                                {navItems.map((item) => (
+                                    <NavLink
+                                        key={item.routeName}
+                                        href={route(item.routeName)}
+                                        active={route().current(item.match)}
+                                    >
+                                        {item.label}
+                                    </NavLink>
+                                ))}
                             </div>
                         </div>
 
@@ -128,12 +165,15 @@ export default function AuthenticatedLayout({ header, children }) {
                     }
                 >
                     <div className="space-y-1 pb-3 pt-2">
-                        <ResponsiveNavLink
-                            href={route('dashboard')}
-                            active={route().current('dashboard')}
-                        >
-                            Dashboard
-                        </ResponsiveNavLink>
+                        {navItems.map((item) => (
+                            <ResponsiveNavLink
+                                key={item.routeName}
+                                href={route(item.routeName)}
+                                active={route().current(item.match)}
+                            >
+                                {item.label}
+                            </ResponsiveNavLink>
+                        ))}
                     </div>
 
                     <div className="border-t border-gray-200 pb-1 pt-4">

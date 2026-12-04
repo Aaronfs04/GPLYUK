@@ -34,8 +34,8 @@ class EventCrudTest extends TestCase
             'role_id' => $adminRole->id,
             'phone_number' => '628111111111',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->admin->forceFill(['email_verified_at' => now()])->save();
 
         $this->volunteer = User::create([
             'name' => 'Volunteer Fulan',
@@ -44,8 +44,8 @@ class EventCrudTest extends TestCase
             'role_id' => $volunteerRole->id,
             'phone_number' => '628222222222',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->volunteer->forceFill(['email_verified_at' => now()])->save();
     }
 
     public function test_non_admin_cannot_access_event_crud(): void
@@ -232,5 +232,69 @@ class EventCrudTest extends TestCase
             'id' => $event->id,
             'status' => 'cancelled',
         ]);
+    }
+
+    public function test_completed_and_cancelled_featured_events_do_not_block_active_featured_events(): void
+    {
+        foreach (['completed', 'cancelled'] as $idx => $status) {
+            Event::create([
+                'title' => "Featured {$status}",
+                'slug' => "featured-{$status}-{$idx}",
+                'description' => 'Desc',
+                'location' => 'Loc',
+                'location_type' => 'physical',
+                'category' => 'public',
+                'start_at' => Carbon::now()->subDays(5),
+                'end_at' => Carbon::now()->subDays(5)->addHours(2),
+                'quota' => 10,
+                'is_featured' => true,
+                'status' => $status,
+                'created_by_id' => $this->admin->id,
+            ]);
+        }
+
+        $response = $this->actingAs($this->admin)->post(route('admin.events.store'), [
+            'title' => 'Active Featured Event',
+            'description' => 'Desc',
+            'location' => 'Loc',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => Carbon::now()->addDays(2)->toDateTimeString(),
+            'end_at' => Carbon::now()->addDays(2)->addHours(2)->toDateTimeString(),
+            'quota' => 15,
+            'is_featured' => true,
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+        $this->assertDatabaseHas('events', ['title' => 'Active Featured Event', 'is_featured' => true]);
+    }
+
+    public function test_banner_upload_converts_to_webp_or_falls_back_gracefully(): void
+    {
+        Storage::fake('public');
+
+        $banner = UploadedFile::fake()->create('poster.png', 200, 'image/png');
+
+        $response = $this->actingAs($this->admin)->post(route('admin.events.store'), [
+            'title' => 'Event Dengan Poster Banner',
+            'description' => 'Deskripsi event banner',
+            'location' => 'Jakarta',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => Carbon::now()->addDays(4)->toDateTimeString(),
+            'end_at' => Carbon::now()->addDays(4)->addHours(3)->toDateTimeString(),
+            'quota' => 25,
+            'banner_file' => $banner,
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $event = Event::where('title', 'Event Dengan Poster Banner')->firstOrFail();
+        $this->assertStringContainsString('/banners/', $event->banner_url);
+        if (function_exists('imagewebp')) {
+            $this->assertStringEndsWith('.webp', $event->banner_url);
+        }
     }
 }

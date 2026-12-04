@@ -39,7 +39,9 @@ class StoreEventRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             if ($this->boolean('is_featured')) {
-                $count = Event::where('is_featured', true)->count();
+                $count = Event::where('is_featured', true)
+                    ->whereNotIn('status', ['completed', 'cancelled'])
+                    ->count();
                 if ($count >= 2) {
                     $validator->errors()->add('is_featured', 'Maksimal hanya 2 kegiatan yang dapat dijadikan Featured Event aktif.');
                 }

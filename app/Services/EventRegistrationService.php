@@ -66,9 +66,16 @@ class EventRegistrationService
             ]);
         }
 
-        if ($event->status === 'cancelled') {
+        $computedStatus = $this->getComputedStatus($event);
+        if ($computedStatus === 'cancelled') {
             throw ValidationException::withMessages([
                 'event' => 'Kegiatan ini telah dibatalkan.',
+            ]);
+        }
+
+        if ($computedStatus === 'completed') {
+            throw ValidationException::withMessages([
+                'event' => 'Pendaftaran ditutup karena kegiatan telah selesai.',
             ]);
         }
 
@@ -110,9 +117,16 @@ class EventRegistrationService
      */
     public function registerVolunteer(Event $event, User $user, array $data): EventRegistration
     {
-        if ($event->status === 'cancelled') {
+        $computedStatus = $this->getComputedStatus($event);
+        if ($computedStatus === 'cancelled') {
             throw ValidationException::withMessages([
                 'event' => 'Kegiatan ini telah dibatalkan.',
+            ]);
+        }
+
+        if ($computedStatus === 'completed') {
+            throw ValidationException::withMessages([
+                'event' => 'Pendaftaran ditutup karena kegiatan telah selesai.',
             ]);
         }
 
@@ -163,6 +177,12 @@ class EventRegistrationService
             abort(404, 'Data pendaftaran tidak cocok dengan kegiatan.');
         }
 
+        if ($registration->status === 'cancelled') {
+            throw ValidationException::withMessages([
+                'registration' => 'Pendaftaran yang sudah dibatalkan tidak dapat disetujui.',
+            ]);
+        }
+
         if ($registration->approval_status === 'accepted') {
             return; // Already accepted
         }
@@ -209,7 +229,11 @@ class EventRegistrationService
         $eventTitle = $event?->title ?? 'Kegiatan GPL Yuk!';
         $startAt = $event?->start_at ? Carbon::parse($event->start_at)->timezone('Asia/Jakarta')->translatedFormat('l, d F Y H:i') . ' WIB' : 'hari H';
 
-        $message = "Halo {$name}, pendaftaran Anda untuk kegiatan \"{$eventTitle}\" telah DISETUJUI oleh Admin GPL Yuk! Silakan hadir tepat waktu pada {$startAt}. Sampai jumpa di lokasi!";
+        $message = match ($registration->approval_status) {
+            'accepted' => "Halo {$name}, pendaftaran Anda untuk kegiatan \"{$eventTitle}\" telah DISETUJUI oleh Admin GPL Yuk! Silakan hadir tepat waktu pada {$startAt}. Sampai jumpa di lokasi!",
+            'rejected' => "Halo {$name}, mohon maaf pendaftaran Anda untuk kegiatan \"{$eventTitle}\" belum dapat kami setujui pada kesempatan ini. Terima kasih atas antusiasme Anda bersama GPL Yuk!",
+            default => "Halo {$name}, kami telah menerima pendaftaran Anda untuk kegiatan \"{$eventTitle}\". Admin GPL Yuk! menghubungi Anda terkait konfirmasi pendaftaran.",
+        };
 
         return 'https://wa.me/' . $phone . '?text=' . rawurlencode($message);
     }

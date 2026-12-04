@@ -78,11 +78,8 @@ class EventController extends Controller
 
         $bannerUrl = null;
         if ($request->hasFile('banner_file')) {
-            $file = $request->file('banner_file');
             $disk = config('filesystems.default_public_disk', 'public');
-            $filename = Str::uuid() . '.' . $file->extension();
-            $path = $file->storeAs('banners', $filename, $disk);
-            $bannerUrl = Storage::disk($disk)->url($path);
+            $bannerUrl = $this->storeBannerAsWebp($request->file('banner_file'), $disk);
         }
 
         $slug = Str::slug($validated['title']) . '-' . Str::lower(Str::random(5));
@@ -121,10 +118,8 @@ class EventController extends Controller
         $validated = $request->validated();
 
         if ($request->hasFile('banner_file')) {
-            $file = $request->file('banner_file');
             $disk = config('filesystems.default_public_disk', 'public');
-            $filename = Str::uuid() . '.' . $file->extension();
-            $path = $file->storeAs('banners', $filename, $disk);
+            $newBannerUrl = $this->storeBannerAsWebp($request->file('banner_file'), $disk);
 
             // Delete old banner if stored locally on disk
             if ($event->banner_url) {
@@ -134,13 +129,19 @@ class EventController extends Controller
                 }
             }
 
-            $validated['banner_url'] = Storage::disk($disk)->url($path);
+            $validated['banner_url'] = $newBannerUrl;
         }
 
         $validated['is_featured'] = $request->boolean('is_featured');
         unset($validated['banner_file']);
 
         $event->update($validated);
+
+        if ($event->status !== 'cancelled') {
+            $event->update([
+                'status' => $this->registrationService->getComputedStatus($event->fresh()),
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Kegiatan berhasil diperbarui.');
     }
@@ -266,5 +267,60 @@ class EventController extends Controller
         }
 
         return $exportService->export($event, $format);
+    }
+
+    /**
+     * Convert uploaded banner to WebP using native PHP GD when available. (GPL-105)
+     * // ponytail: graceful fallback to original extension if php-gd lacks imagewebp or fake upload bytes aren't decodable
+     */
+    private function storeBannerAsWebp(\Illuminate\Http\UploadedFile $file, string $disk): string
+    {
+        $ext = strtolower($file->extension());
+
+        if (function_exists('imagewebp')) {
+            if ($ext === 'webp') {
+                $path = $file->storeAs('banners', Str::uuid() . '.webp', $disk);
+
+                return Storage::disk($disk)->url($path);
+            }
+
+            $realPath = $file->getRealPath();
+            $img = null;
+            if ($realPath && in_array($ext, ['jpg', 'jpeg'], true) && function_exists('imagecreatefromjpeg')) {
+                $img = @imagecreatefromjpeg($realPath);
+            } elseif ($realPath && $ext === 'png' && function_exists('imagecreatefrompng')) {
+                $img = @imagecreatefrompng($realPath);
+                if ($img) {
+                    if (function_exists('imagepalettetotruecolor')) {
+                        imagepalettetotruecolor($img);
+                    }
+                    imagealphablending($img, true);
+                    imagesavealpha($img, true);
+                }
+            }
+
+            if ($img) {
+                $tmpPath = tempnam(sys_get_temp_dir(), 'gpl_webp_');
+                $ok = $tmpPath !== false && imagewebp($img, $tmpPath, 82);
+                imagedestroy($img);
+
+                if ($ok) {
+                    $targetPath = 'banners/' . Str::uuid() . '.webp';
+                    Storage::disk($disk)->put($targetPath, file_get_contents($tmpPath));
+                    @unlink($tmpPath);
+
+                    return Storage::disk($disk)->url($targetPath);
+                }
+
+                if ($tmpPath !== false) {
+                    @unlink($tmpPath);
+                }
+            }
+        }
+
+        $filename = Str::uuid() . '.' . $file->extension();
+        $path = $file->storeAs('banners', $filename, $disk);
+
+        return Storage::disk($disk)->url($path);
     }
 }

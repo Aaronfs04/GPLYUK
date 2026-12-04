@@ -41,6 +41,7 @@ class UpdateEventRequest extends FormRequest
             if ($this->boolean('is_featured')) {
                 $eventId = $this->route('event') instanceof Event ? $this->route('event')->id : $this->route('event');
                 $count = Event::where('is_featured', true)
+                    ->whereNotIn('status', ['completed', 'cancelled'])
                     ->when($eventId, fn ($q) => $q->where('id', '!=', $eventId))
                     ->count();
 

@@ -9,8 +9,8 @@ class RegisterEventRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // If logged in, pending users cannot register directly as volunteers
-        if ($this->user() && $this->user()->hasRole('pending')) {
+        // Only guests, volunteers, and DPI managers may register via Door 1 / Door 2
+        if ($this->user() && $this->user()->hasRole(['pending', 'admin'])) {
             return false;
         }
 
