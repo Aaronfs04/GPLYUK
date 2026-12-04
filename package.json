@@ -4,11 +4,17 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "test:e2e": "php tests/qa/prepare_test_db.php && npx playwright test",
+        "test:e2e:report": "npx playwright show-report",
+        "test:k6:smoke": "k6 run tests/qa/k6/smoke.js",
+        "test:k6:load": "k6 run tests/qa/k6/load.js",
+        "test:k6:concurrency": "k6 run tests/qa/k6/concurrency_registration.js"
     },
     "devDependencies": {
         "@headlessui/react": "^2.0.0",
         "@inertiajs/react": "^2.0.0",
+        "@playwright/test": "^1.65.2",
         "@tailwindcss/forms": "^0.5.3",
         "@tailwindcss/vite": "^4.0.0",
         "@vitejs/plugin-react": "^4.2.0",
