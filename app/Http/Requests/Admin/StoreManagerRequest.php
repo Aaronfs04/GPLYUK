@@ -50,13 +50,15 @@ class StoreManagerRequest extends FormRequest
      */
     public function rules(): array
     {
+        $isKetua = $this->input('role_slug') === 'ketua';
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'phone_number' => ['required', 'string', 'regex:/^628[0-9]{8,12}$/', 'unique:users,phone_number'],
             'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols(), 'max:100'],
             'role_slug' => ['required', 'string', 'in:ketua,sekretaris,bendahara'],
-            'division_ids' => ['required', 'array', 'min:1'],
+            'division_ids' => $isKetua ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'division_ids.*' => ['integer', 'exists:divisions,id'],
         ];
     }

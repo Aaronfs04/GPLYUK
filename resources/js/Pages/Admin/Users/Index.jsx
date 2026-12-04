@@ -466,7 +466,14 @@ export default function UsersIndex({ users, divisions = [], roles = [], filters 
                                 id="manager_role"
                                 className="mt-1 block w-full border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 rounded-md shadow-sm text-sm"
                                 value={data.role_slug}
-                                onChange={(e) => setData('role_slug', e.target.value)}
+                                onChange={(e) => {
+                                    const nextRole = e.target.value;
+                                    setData((prev) => ({
+                                        ...prev,
+                                        role_slug: nextRole,
+                                        division_ids: nextRole === 'ketua' ? [] : prev.division_ids,
+                                    }));
+                                }}
                             >
                                 <option value="ketua">Ketua (Super Manager)</option>
                                 <option value="sekretaris">Sekretaris (Acara & Humas)</option>
@@ -475,27 +482,33 @@ export default function UsersIndex({ users, divisions = [], roles = [], filters 
                             <InputError message={errors.role_slug} className="mt-1" />
                         </div>
 
-                        <div>
-                            <InputLabel value="Divisi yang Disupervisi (Pilih 1 atau Lebih):" />
-                            <div className="mt-2 grid grid-cols-2 gap-2 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                                {divisions.map((div) => (
-                                    <label
-                                        key={div.id}
-                                        className="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer"
-                                    >
-                                        <Checkbox
-                                            checked={data.division_ids.includes(div.id)}
-                                            onChange={() => handleDivisionCheckbox(div.id)}
-                                        />
-                                        <span>{div.name}</span>
-                                    </label>
-                                ))}
+                        {data.role_slug === 'ketua' ? (
+                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+                                Role <strong>Ketua</strong> otomatis memiliki akses supervisi penuh ke seluruh divisi tanpa menimpa manager divisi yang sudah ditugaskan.
                             </div>
-                            <p className="text-xs text-gray-500 mt-1">
-                                Divisi yang dicentang akan otomatis menetapkan akun ini sebagai manajernya.
-                            </p>
-                            <InputError message={errors.division_ids} className="mt-1" />
-                        </div>
+                        ) : (
+                            <div>
+                                <InputLabel value="Divisi yang Disupervisi (Pilih 1 atau Lebih):" />
+                                <div className="mt-2 grid grid-cols-2 gap-2 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                                    {divisions.map((div) => (
+                                        <label
+                                            key={div.id}
+                                            className="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer"
+                                        >
+                                            <Checkbox
+                                                checked={data.division_ids.includes(div.id)}
+                                                onChange={() => handleDivisionCheckbox(div.id)}
+                                            />
+                                            <span>{div.name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Divisi yang dicentang akan otomatis menetapkan akun ini sebagai manajernya.
+                                </p>
+                                <InputError message={errors.division_ids} className="mt-1" />
+                            </div>
+                        )}
                     </div>
 
                     <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-100">

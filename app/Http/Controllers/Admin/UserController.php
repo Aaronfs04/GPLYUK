@@ -71,13 +71,19 @@ class UserController extends Controller
                 'division_id' => null,
                 'position' => ucfirst($role->slug),
                 'is_active' => true,
-                'email_verified_at' => now(),
             ]);
 
-            Division::whereIn('id', $request->validated('division_ids'))->update([
-                'manager_id' => $manager->id,
-                'updated_at' => now(),
-            ]);
+            // email_verified_at tidak ada di $fillable demi keamanan; isi eksplisit via forceFill
+            $manager->forceFill(['email_verified_at' => now()])->save();
+
+            // Ketua memiliki akses ke seluruh divisi tanpa menimpa divisions.manager_id (GPL-111)
+            $divisionIds = $request->validated('division_ids') ?? [];
+            if ($role->slug !== 'ketua' && ! empty($divisionIds)) {
+                Division::whereIn('id', $divisionIds)->update([
+                    'manager_id' => $manager->id,
+                    'updated_at' => now(),
+                ]);
+            }
         });
 
         return redirect()->back()->with('success', 'Akun Manager berhasil dibuat.');

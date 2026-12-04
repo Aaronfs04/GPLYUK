@@ -7,8 +7,10 @@ use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -167,15 +169,42 @@ class RegistrationTest extends TestCase
 
         $this->actingAs($user);
 
-        // Request 1, 2, 3 harus sukses (redirect back)
-        for ($i = 0; $i < 3; $i++) {
-            $response = $this->post(route('verification.send'));
-            $response->assertStatus(302);
-        }
+        // Request ke-1 sukses
+        $this->post(route('verification.send'))->assertStatus(302);
 
-        // Request ke-4 dalam jendela waktu harus diblokir oleh throttle (429)
-        $responseThrottle = $this->post(route('verification.send'));
-        $responseThrottle->assertStatus(429);
+        // Request ulang langsung (< 60 detik) diblokir cooldown 60s
+        $this->post(route('verification.send'))->assertStatus(429);
+
+        // Setelah cooldown 61 detik, request ke-2 & ke-3 sukses, request ke-4 per jam diblokir
+        $this->travel(61)->seconds();
+        $this->post(route('verification.send'))->assertStatus(302);
+
+        $this->travel(61)->seconds();
+        $this->post(route('verification.send'))->assertStatus(302);
+
+        $this->travel(61)->seconds();
+        $this->post(route('verification.send'))->assertStatus(429);
+    }
+
+    public function test_email_verification_notification_implements_should_queue(): void
+    {
+        Notification::fake();
+
+        $pendingRole = Role::where('slug', 'pending')->first();
+        $user = User::create([
+            'name' => 'Queued User',
+            'email' => 'queued@gplyuk.com',
+            'password' => 'Password!123',
+            'phone_number' => '628999000112',
+            'role_id' => $pendingRole->id,
+            'is_active' => true,
+        ]);
+
+        $user->sendEmailVerificationNotification();
+
+        Notification::assertSentTo($user, \App\Notifications\QueuedVerifyEmail::class, function ($notification) {
+            return $notification instanceof ShouldQueue;
+        });
     }
 
     public function test_user_model_implements_must_verify_email(): void

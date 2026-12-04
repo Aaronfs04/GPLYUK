@@ -1,35 +1,56 @@
 <?php
 
+use App\Http\Controllers\Admin\ArticleController;
+use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\OrgMemberController;
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicArticleController;
+use App\Http\Controllers\PublicEventController;
+use App\Http\Controllers\PublicOrgStructureController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use App\Http\Controllers\Volunteer\VolunteerDashboardController;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
-});
+Route::get('/', [PublicEventController::class, 'landing'])->name('home');
+Route::get('/tentang-kami', fn () => Inertia::render('Public/AboutUs'))->name('about');
+
+// Public Event Catalog & Registration (GPL-86, 92, 102, 107, 108, 121)
+Route::get('/kegiatan', [PublicEventController::class, 'index'])->name('events.index');
+Route::get('/kegiatan/{event:slug}', [PublicEventController::class, 'show'])->name('events.show');
+Route::post('/kegiatan/{event:slug}/daftar', [PublicEventController::class, 'register'])->name('events.register');
+
+// Public Dynamic Org Structure (GPL-68, 114, 119)
+Route::get('/struktur-organisasi', [PublicOrgStructureController::class, 'index'])->name('org-structure.index');
+
+// Public Articles & Paper Reader (GPL-103, 112, 118)
+Route::get('/artikel', [PublicArticleController::class, 'index'])->name('articles.index');
+Route::get('/artikel/{article:slug}', [PublicArticleController::class, 'show'])->name('articles.show');
 
 // Dynamic role dashboard entrypoint
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
-// Admin Routes (GPL-67, 100, 105, 111) - Stealth Protected
-Route::middleware(['role:admin'])->group(function () {
-    Route::get('/admin/kegiatan', function () {
-        return Inertia::render('Dashboard', ['role' => 'admin']);
-    })->name('admin.events.index');
+// Admin Routes (GPL-67, 100, 105, 106, 111) - Stealth Protected
+Route::middleware(['role:admin', 'verified'])->group(function () {
+    // Event Management (GPL-105, 123)
+    Route::get('/admin/kegiatan', [EventController::class, 'index'])->name('admin.events.index');
+    Route::post('/admin/kegiatan', [EventController::class, 'store'])->name('admin.events.store');
+    Route::put('/admin/kegiatan/{event}', [EventController::class, 'update'])->name('admin.events.update');
+    Route::delete('/admin/kegiatan/{event}', [EventController::class, 'destroy'])->name('admin.events.destroy');
+
+    // Registrant Management & Guest Approval (GPL-106, 123)
+    Route::get('/admin/kegiatan/{event}/pendaftar', [EventController::class, 'registrants'])->name('admin.events.registrants');
+    Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/accept', [EventController::class, 'acceptRegistrant'])->name('admin.events.registrants.accept');
+    Route::patch('/admin/kegiatan/{event}/pendaftar/{registration}/reject', [EventController::class, 'rejectRegistrant'])->name('admin.events.registrants.reject');
+
+    // Event Report Export (GPL-98, 123)
+    Route::get('/admin/kegiatan/{event}/export', [EventController::class, 'export'])->name('admin.events.export');
 
     Route::get('/admin/dashboard', function () {
         return redirect()->route('admin.events.index');
@@ -43,6 +64,18 @@ Route::middleware(['role:admin'])->group(function () {
     // Recruitment Management (GPL-71, 116, 124)
     Route::get('/admin/rekrutmen', [RecruitmentController::class, 'index'])->name('admin.recruitment.index');
     Route::patch('/admin/rekrutmen/{application}/decision', [RecruitmentController::class, 'decision'])->name('admin.recruitment.decision');
+
+    // CMS Org Members (GPL-68, 113, 125)
+    Route::get('/admin/cms/org-members', [OrgMemberController::class, 'index'])->name('admin.org-members.index');
+    Route::post('/admin/cms/org-members', [OrgMemberController::class, 'store'])->name('admin.org-members.store');
+    Route::put('/admin/cms/org-members/{orgMember}', [OrgMemberController::class, 'update'])->name('admin.org-members.update');
+    Route::delete('/admin/cms/org-members/{orgMember}', [OrgMemberController::class, 'destroy'])->name('admin.org-members.destroy');
+
+    // CMS Articles & Papers (GPL-112, 113, 125)
+    Route::get('/admin/cms/articles', [ArticleController::class, 'index'])->name('admin.articles.index');
+    Route::post('/admin/cms/articles', [ArticleController::class, 'store'])->name('admin.articles.store');
+    Route::put('/admin/cms/articles/{article}', [ArticleController::class, 'update'])->name('admin.articles.update');
+    Route::delete('/admin/cms/articles/{article}', [ArticleController::class, 'destroy'])->name('admin.articles.destroy');
 });
 
 // CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)

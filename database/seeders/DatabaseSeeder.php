@@ -16,6 +16,8 @@ class DatabaseSeeder extends Seeder
             DivisionSeeder::class,
             UserSeeder::class,
             EventSeeder::class,
+            OrgMemberSeeder::class,
+            ArticleSeeder::class,
         ]);
     }
 }

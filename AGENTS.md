@@ -492,5 +492,21 @@ Before opening a Pull Request to `Staging`:
 1. Run `php artisan migrate:fresh --seed` and verify zero migration/seeder errors.
 2. Run `npm run build` and verify Vite compiles all `.jsx` pages with zero broken imports.
 3. Run `php artisan test` and verify all feature tests pass.
+4. Obtain a `PASSED / APPROVED` 4-Gate Sign-Off from the **QA Engineer Agent** (see Section 11).
+
+---
+
+## 11. Production QA Engineer Governance & 4-Gate Sign-Off
+
+All tickets (Phase 1, 2, 3, and bug fixes) MUST pass the **Production QA Engineer Skill** ([`.agents/skills/qa-engineer/SKILL.md`](.agents/skills/qa-engineer/SKILL.md)) before committing as final, marking Jira tickets `Done`, or opening a PR to `Staging`:
+
+1. **Fresh Context per Batch:** Spawn a **fresh QA subagent for every 1–2 tickets** (zero reuse past ~50k tokens) with Zero-Trust verification against BRD v2.1 and `AGENTS.md`.
+2. **Mandatory 4-Gate Sign-Off:**
+   - **Gate 1 (Contract & Cross-File Diff):** Independent check of `routes/web.php`, `$fillable`, migrations, middleware order (`['role:admin', 'verified']`), `FormRequests`, `Services`, and `.jsx` prop contracts.
+   - **Gate 2 (Negative, Security & Anti-Circular Tests):** Full `php artisan test` plus ≥3 adversarial break attempts (IDOR, `null` relationships, `completed` event guards, MIME spoofing, binary `.xlsx`/PDF verification, newly created user login flow).
+   - **Gate 3 (Playwright E2E POM + UI Wiring):** `npm run build` + `npm run test:e2e` (verifies interactive UI buttons, flash banners, validation errors, downloads, zero console/404 errors, HTML report in `playwright-report/`).
+   - **Gate 4 (Runtime Env & Grafana k6 SLA):** `public/storage` symlink check, real seeder check (`php tests/qa/prepare_test_db.php`), and Grafana k6 suite (`npm run test:k6:smoke`, `npm run test:k6:load`, `npm run test:k6:concurrency`).
+3. **Defect Gate Policy:** Zero open P0 (Blocker) or P1 (High) defects permitted for sign-off.
+
 
 
