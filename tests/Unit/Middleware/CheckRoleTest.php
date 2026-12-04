@@ -117,4 +117,20 @@ class CheckRoleTest extends TestCase
 
         $this->assertEquals('Manager Allowed', $response->getContent());
     }
+
+    public function test_inactive_user_is_logged_out_and_redirected_to_login(): void
+    {
+        $role = Role::create(['name' => 'Volunteer', 'slug' => 'volunteer']);
+        $user = User::factory()->create(['role_id' => $role->id, 'is_active' => false]);
+
+        $middleware = new CheckRole;
+        $request = Request::create('/dashboard/relawan', 'GET');
+        $request->setUserResolver(fn () => $user);
+
+        $response = $middleware->handle($request, function () {
+            return response('Should not reach');
+        }, 'volunteer');
+
+        $this->assertTrue($response->isRedirect(route('login')));
+    }
 }

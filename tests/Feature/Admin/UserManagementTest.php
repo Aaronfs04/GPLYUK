@@ -120,12 +120,16 @@ class UserManagementTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('success');
 
-        // Verify user created with normalized phone
+        // Verify user created with normalized phone and verified email
         $manager = User::where('email', 'sekretaris.baru@gplyuk.com')->first();
         $this->assertNotNull($manager);
+        $this->assertNotNull($manager->email_verified_at);
         $this->assertEquals('6281298765432', $manager->phone_number);
         $this->assertEquals($this->roles['sekretaris']->id, $manager->role_id);
         $this->assertTrue($manager->is_active);
+
+        // Verify newly created manager can immediately access attendance portal without /verify-email trap
+        $this->actingAs($manager)->get('/portal/presensi')->assertOk();
 
         // Verify divisions.manager_id updated
         $this->assertEquals($manager->id, $acara->fresh()->manager_id);
@@ -183,6 +187,33 @@ class UserManagementTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('error', 'Anda tidak dapat menonaktifkan akun sendiri.');
         $this->assertTrue($this->admin->fresh()->is_active);
+    }
+
+    public function test_admin_can_create_ketua_without_divisions_and_without_overwriting_existing_managers(): void
+    {
+        $existingSekretaris = User::factory()->create(['role_id' => $this->roles['sekretaris']->id]);
+        $acara = $this->divisions['acara'];
+        $acara->update(['manager_id' => $existingSekretaris->id]);
+
+        $response = $this->actingAs($this->admin)->post('/admin/users/managers', [
+            'name' => 'Ketua Umum Baru',
+            'email' => 'ketua.baru@gplyuk.com',
+            'phone_number' => '081234567000',
+            'password' => 'SecurePass123!',
+            'role_slug' => 'ketua',
+            'division_ids' => [],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $ketua = User::where('email', 'ketua.baru@gplyuk.com')->firstOrFail();
+        $this->assertEquals($this->roles['ketua']->id, $ketua->role_id);
+        $this->assertNull($ketua->division_id);
+        $this->assertNotNull($ketua->email_verified_at);
+
+        // Existing division manager must NOT be overwritten
+        $this->assertEquals($existingSekretaris->id, $acara->fresh()->manager_id);
     }
 }
 

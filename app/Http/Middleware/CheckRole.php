@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class CheckRole
@@ -35,6 +36,18 @@ class CheckRole
 
         if (! $user) {
             return redirect()->route('login');
+        }
+
+        if (! $user->is_active) {
+            Auth::guard('web')->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            return redirect()->route('login')->withErrors([
+                'email' => 'Akun Anda telah dinonaktifkan oleh Administrator.',
+            ]);
         }
 
         if (! $user->hasRole($flatRoles)) {

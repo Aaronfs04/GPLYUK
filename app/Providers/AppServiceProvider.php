@@ -32,5 +32,15 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($key);
         });
+
+        // Email verification resend: 60s cooldown + max 3 per hour per user (GPL-53)
+        RateLimiter::for('verification-resend', function (Request $request) {
+            $id = (string) ($request->user()?->id ?? $request->ip());
+
+            return [
+                Limit::perMinute(1)->by('verify-cooldown|'.$id),
+                Limit::perHour(3)->by('verify-hourly|'.$id),
+            ];
+        });
     }
 }
