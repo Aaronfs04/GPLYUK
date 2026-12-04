@@ -6,8 +6,11 @@ use App\Models\Division;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VolunteerApplication;
+use App\Notifications\VolunteerApplicationDecisionNotification;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -127,6 +130,8 @@ class RecruitmentTest extends TestCase
 
     public function test_admin_can_approve_application_promoting_user_to_volunteer(): void
     {
+        Notification::fake();
+
         $response = $this->actingAs($this->admin)->patch("/admin/rekrutmen/{$this->application->id}/decision", [
             'decision' => 'approve',
             'admin_note' => 'Kualifikasi sangat sesuai dengan divisi.',
@@ -142,10 +147,16 @@ class RecruitmentTest extends TestCase
         $this->pendingUser->refresh();
         $this->assertEquals($this->roleVolunteer->id, $this->pendingUser->role_id);
         $this->assertEquals($this->division->id, $this->pendingUser->division_id);
+
+        Notification::assertSentTo($this->pendingUser, VolunteerApplicationDecisionNotification::class, function ($notification) {
+            return $notification instanceof ShouldQueue && $notification->application->status === 'approved';
+        });
     }
 
     public function test_admin_can_reject_application_keeping_user_as_pending(): void
     {
+        Notification::fake();
+
         $response = $this->actingAs($this->admin)->patch("/admin/rekrutmen/{$this->application->id}/decision", [
             'decision' => 'reject',
             'admin_note' => 'Portofolio belum mencukupi.',
@@ -161,6 +172,10 @@ class RecruitmentTest extends TestCase
         $this->pendingUser->refresh();
         $this->assertEquals($this->rolePending->id, $this->pendingUser->role_id);
         $this->assertNull($this->pendingUser->division_id);
+
+        Notification::assertSentTo($this->pendingUser, VolunteerApplicationDecisionNotification::class, function ($notification) {
+            return $notification instanceof ShouldQueue && $notification->application->status === 'rejected';
+        });
     }
 
     public function test_decision_is_immutable_for_already_decided_application(): void

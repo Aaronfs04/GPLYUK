@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\RecruitmentDecisionRequest;
 use App\Models\Division;
 use App\Models\Role;
 use App\Models\VolunteerApplication;
+use App\Notifications\VolunteerApplicationDecisionNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -123,6 +124,8 @@ class RecruitmentController extends Controller
                 ]);
             });
 
+            $applicant->notify(new VolunteerApplicationDecisionNotification($application->fresh(['divisionChoice'])));
+
             return redirect()->back()->with('success', "Pelamar {$applicant->name} berhasil diterima dan dipromosikan sebagai Relawan Resmi!");
         }
 
@@ -131,6 +134,8 @@ class RecruitmentController extends Controller
             'status' => 'rejected',
             'admin_note' => $request->validated('admin_note'),
         ]);
+
+        $applicant->notify(new VolunteerApplicationDecisionNotification($application->fresh(['divisionChoice'])));
 
         return redirect()->back()->with('success', "Pendaftaran pelamar {$applicant->name} telah ditolak.");
     }
