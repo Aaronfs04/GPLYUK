@@ -13,18 +13,11 @@ use App\Http\Controllers\PublicEventController;
 use App\Http\Controllers\PublicOrgStructureController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use App\Http\Controllers\Volunteer\VolunteerDashboardController;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
-});
+Route::get('/', [PublicEventController::class, 'landing'])->name('home');
+Route::get('/tentang-kami', fn () => Inertia::render('Public/AboutUs'))->name('about');
 
 // Public Event Catalog & Registration (GPL-86, 92, 102, 107, 108, 121)
 Route::get('/kegiatan', [PublicEventController::class, 'index'])->name('events.index');
@@ -44,7 +37,7 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
     ->name('dashboard');
 
 // Admin Routes (GPL-67, 100, 105, 106, 111) - Stealth Protected
-Route::middleware(['role:admin'])->group(function () {
+Route::middleware(['role:admin', 'verified'])->group(function () {
     // Event Management (GPL-105, 123)
     Route::get('/admin/kegiatan', [EventController::class, 'index'])->name('admin.events.index');
     Route::post('/admin/kegiatan', [EventController::class, 'store'])->name('admin.events.store');

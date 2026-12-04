@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\RegisterEventRequest;
 use App\Models\Event;
+use App\Models\User;
 use App\Services\EventRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,51 @@ class PublicEventController extends Controller
     public function __construct(
         protected EventRegistrationService $registrationService
     ) {}
+
+    /**
+     * Display public landing page with featured events, upcoming events, and impact stats. (GPL-91, 107, 110)
+     */
+    public function landing(): Response
+    {
+        $appendMetrics = function (Event $event) {
+            $event->remaining_quota = $this->registrationService->getRemainingQuota($event);
+            $event->computed_status = $this->registrationService->getComputedStatus($event);
+
+            return $event;
+        };
+
+        $featuredEvents = Event::query()
+            ->where('is_featured', true)
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->orderBy('start_at', 'asc')
+            ->limit(2)
+            ->get()
+            ->map($appendMetrics);
+
+        $upcomingEvents = Event::query()
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->orderBy('start_at', 'asc')
+            ->get()
+            ->map($appendMetrics)
+            ->filter(fn (Event $event) => $event->computed_status !== 'completed' && $event->remaining_quota > 0)
+            ->take(3)
+            ->values();
+
+        $impactStats = [
+            'total_volunteers' => User::whereHas('role', fn ($q) => $q->where('slug', 'volunteer'))
+                ->where('is_active', true)
+                ->count(),
+            'total_events' => Event::where('status', '!=', 'cancelled')->count(),
+            // ponytail: static baseline until Phase 3 impact metrics table exists
+            'total_trees' => 500,
+        ];
+
+        return Inertia::render('Public/Landing', [
+            'featuredEvents' => $featuredEvents,
+            'upcomingEvents' => $upcomingEvents,
+            'impactStats' => $impactStats,
+        ]);
+    }
 
     /**
      * Display paginated public event catalog with search, category, and status filters. (GPL-107)
@@ -41,7 +87,12 @@ class PublicEventController extends Controller
         }
 
         if ($status && in_array($status, ['upcoming', 'ongoing', 'completed'])) {
-            $query->where('status', $status);
+            $nowWib = now('Asia/Jakarta');
+            match ($status) {
+                'upcoming' => $query->where('start_at', '>', $nowWib),
+                'ongoing' => $query->where('start_at', '<=', $nowWib)->where('end_at', '>=', $nowWib),
+                'completed' => $query->where('end_at', '<', $nowWib),
+            };
         }
 
         $events = $query->orderBy('is_featured', 'desc')

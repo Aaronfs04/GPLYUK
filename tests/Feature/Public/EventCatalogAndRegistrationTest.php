@@ -32,8 +32,8 @@ class EventCatalogAndRegistrationTest extends TestCase
             'role_id' => $adminRole->id,
             'phone_number' => '628111111111',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->admin->forceFill(['email_verified_at' => now()])->save();
 
         $this->volunteer = User::create([
             'name' => 'Volunteer Fulan',
@@ -42,8 +42,8 @@ class EventCatalogAndRegistrationTest extends TestCase
             'role_id' => $volunteerRole->id,
             'phone_number' => '628222222222',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->volunteer->forceFill(['email_verified_at' => now()])->save();
     }
 
     public function test_guest_can_browse_event_catalog_with_filters(): void
@@ -255,5 +255,177 @@ class EventCatalogAndRegistrationTest extends TestCase
             'user_id' => $this->volunteer->id,
             'approval_status' => 'accepted', // Auto accepted
         ]);
+    }
+
+    public function test_guest_and_volunteer_cannot_register_for_completed_event(): void
+    {
+        $event = Event::create([
+            'title' => 'Event Sudah Selesai',
+            'slug' => 'event-sudah-selesai',
+            'description' => 'Selesai',
+            'location' => 'Balai',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => Carbon::now()->subDays(5),
+            'end_at' => Carbon::now()->subDays(5)->addHours(2),
+            'quota' => 20,
+            'status' => 'completed',
+            'created_by_id' => $this->admin->id,
+        ]);
+
+        $guestRes = $this->post(route('events.register', $event->slug), [
+            'guest_name' => 'Tamu Telat',
+            'guest_email' => 'telat@example.com',
+            'guest_wa' => '081234567890',
+            'commitment_agreed' => true,
+        ]);
+        $guestRes->assertSessionHasErrors('event');
+
+        $volRes = $this->actingAs($this->volunteer)->post(route('events.register', $event->slug), [
+            'commitment_agreed' => true,
+        ]);
+        $volRes->assertSessionHasErrors('event');
+    }
+
+    public function test_door_two_allows_dpi_manager_and_blocks_pending_and_admin(): void
+    {
+        $pendingRole = Role::firstOrCreate(['slug' => 'pending'], ['name' => 'Pending']);
+        $sekretarisRole = Role::firstOrCreate(['slug' => 'sekretaris'], ['name' => 'Sekretaris']);
+
+        $pending = User::factory()->create(['role_id' => $pendingRole->id]);
+        $sekretaris = User::factory()->create(['role_id' => $sekretarisRole->id]);
+
+        $event = Event::create([
+            'title' => 'Aksi Bersama',
+            'slug' => 'aksi-bersama',
+            'description' => 'Desc',
+            'location' => 'Loc',
+            'location_type' => 'physical',
+            'category' => 'internal',
+            'start_at' => Carbon::now()->addDays(2),
+            'end_at' => Carbon::now()->addDays(2)->addHours(2),
+            'quota' => 10,
+            'status' => 'upcoming',
+            'created_by_id' => $this->admin->id,
+        ]);
+
+        $this->actingAs($pending)
+            ->post(route('events.register', $event->slug), ['commitment_agreed' => true])
+            ->assertStatus(403);
+
+        $this->actingAs($this->admin)
+            ->post(route('events.register', $event->slug), ['commitment_agreed' => true])
+            ->assertStatus(403);
+
+        $this->actingAs($sekretaris)
+            ->post(route('events.register', $event->slug), ['commitment_agreed' => true])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('event_registrations', [
+            'event_id' => $event->id,
+            'user_id' => $sekretaris->id,
+            'approval_status' => 'accepted',
+        ]);
+    }
+
+    public function test_landing_upcoming_events_excludes_full_events_and_limits_to_three(): void
+    {
+        // Event 1: Full (quota 1, 1 accepted) -> must be excluded from upcomingEvents
+        $fullEvent = Event::create([
+            'title' => 'Event Penuh',
+            'slug' => 'event-penuh',
+            'description' => 'Desc',
+            'location' => 'Loc',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => Carbon::now('Asia/Jakarta')->addDay(),
+            'end_at' => Carbon::now('Asia/Jakarta')->addDay()->addHours(2),
+            'quota' => 1,
+            'status' => 'upcoming',
+            'created_by_id' => $this->admin->id,
+        ]);
+
+        EventRegistration::create([
+            'event_id' => $fullEvent->id,
+            'user_id' => $this->volunteer->id,
+            'status' => 'registered',
+            'approval_status' => 'accepted',
+            'commitment_agreed' => true,
+        ]);
+
+        // Events 2..5: Open spots -> only nearest 3 should appear
+        for ($i = 1; $i <= 4; $i++) {
+            Event::create([
+                'title' => "Event Terbuka {$i}",
+                'slug' => "event-terbuka-{$i}",
+                'description' => 'Desc',
+                'location' => 'Loc',
+                'location_type' => 'physical',
+                'category' => 'public',
+                'start_at' => Carbon::now('Asia/Jakarta')->addDays($i + 1),
+                'end_at' => Carbon::now('Asia/Jakarta')->addDays($i + 1)->addHours(2),
+                'quota' => 10,
+                'status' => 'upcoming',
+                'created_by_id' => $this->admin->id,
+            ]);
+        }
+
+        $response = $this->get(route('home'));
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Public/Landing')
+            ->has('upcomingEvents', 3)
+            ->where('upcomingEvents.0.title', 'Event Terbuka 1')
+            ->where('upcomingEvents.2.title', 'Event Terbuka 3')
+        );
+    }
+
+    public function test_catalog_status_filter_evaluates_real_time_wib_dates(): void
+    {
+        $now = Carbon::now('Asia/Jakarta');
+
+        // Stored status says 'upcoming', but dates are already in the past -> computed 'completed'
+        Event::create([
+            'title' => 'Event Lewat Waktu WIB',
+            'slug' => 'event-lewat-waktu-wib',
+            'description' => 'Desc',
+            'location' => 'Loc',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => $now->copy()->subDays(3),
+            'end_at' => $now->copy()->subDays(2),
+            'quota' => 10,
+            'status' => 'upcoming',
+            'created_by_id' => $this->admin->id,
+        ]);
+
+        Event::create([
+            'title' => 'Event Masih Mendatang',
+            'slug' => 'event-masih-mendatang',
+            'description' => 'Desc',
+            'location' => 'Loc',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => $now->copy()->addDays(2),
+            'end_at' => $now->copy()->addDays(2)->addHours(3),
+            'quota' => 10,
+            'status' => 'upcoming',
+            'created_by_id' => $this->admin->id,
+        ]);
+
+        $this->get(route('events.index', ['status' => 'completed']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('events.data', 1)
+                ->where('events.data.0.title', 'Event Lewat Waktu WIB')
+            );
+
+        $this->get(route('events.index', ['status' => 'upcoming']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('events.data', 1)
+                ->where('events.data.0.title', 'Event Masih Mendatang')
+            );
     }
 }

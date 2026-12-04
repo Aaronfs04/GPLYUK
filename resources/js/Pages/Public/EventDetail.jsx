@@ -2,11 +2,14 @@ import React from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
 export default function EventDetail({ event, isRegistered }) {
-    const { auth } = usePage().props;
-    const isVolunteer = auth?.user?.role?.slug === 'volunteer';
-    const isPending = auth?.user?.role?.slug === 'pending';
+    const { auth, flash } = usePage().props;
+    const roleSlug = auth?.user?.role?.slug;
+    const isPending = roleSlug === 'pending';
+    const isAdmin = roleSlug === 'admin';
+    const isCompleted = event.computed_status === 'completed' || event.status === 'completed';
+    const isCancelled = event.computed_status === 'cancelled' || event.status === 'cancelled';
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, reset } = useForm({
         guest_name: '',
         guest_email: '',
         guest_wa: '',
@@ -16,12 +19,36 @@ export default function EventDetail({ event, isRegistered }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post(route('events.register', event.slug));
+        post(route('events.register', event.slug), {
+            preserveScroll: true,
+            onSuccess: () => reset(),
+        });
     };
 
+    const inlineKeys = new Set(['guest_name', 'guest_email', 'guest_wa', 'commitment_agreed']);
+    const otherErrors = Object.entries(errors)
+        .filter(([key]) => !inlineKeys.has(key) && !key.startsWith('answers.'))
+        .map(([, msg]) => msg);
+    const topLevelError = otherErrors.join(' ');
+
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+        <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">
             <Head title={`${event.title} - GPL Yuk!`} />
+            <div className="max-w-4xl mx-auto mb-4 flex justify-between items-center text-sm">
+                <Link href={route('events.index')} className="text-emerald-700 hover:underline font-medium">
+                    &larr; Kembali ke Katalog Kegiatan
+                </Link>
+                {auth?.user ? (
+                    <Link href={route('dashboard')} className="text-emerald-700 hover:underline font-medium">
+                        Dashboard ({auth.user.name})
+                    </Link>
+                ) : (
+                    <Link href={route('login')} className="text-emerald-700 hover:underline font-medium">
+                        Login Relawan
+                    </Link>
+                )}
+            </div>
+
             <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 {event.banner_url && (
                     <img src={event.banner_url} alt={event.title} className="w-full h-72 object-cover" />
@@ -54,7 +81,7 @@ export default function EventDetail({ event, isRegistered }) {
                         </div>
                         <div>
                             <span className="block text-xs text-gray-400">Biaya</span>
-                            <span className="font-semibold text-gray-800">{event.price > 0 ? `Rp ${event.price}` : 'Gratis'}</span>
+                            <span className="font-semibold text-gray-800">{Number(event.price) > 0 ? `Rp ${event.price}` : 'Gratis'}</span>
                         </div>
                     </div>
 
@@ -66,13 +93,45 @@ export default function EventDetail({ event, isRegistered }) {
                     <div className="mt-8 pt-8 border-t border-gray-200">
                         <h2 className="text-xl font-bold text-gray-900 mb-4">Pendaftaran Peserta</h2>
 
+                        {flash?.success && (
+                            <div className="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-sm">
+                                {flash.success}
+                            </div>
+                        )}
+                        {flash?.error && (
+                            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800 text-sm">
+                                {flash.error}
+                            </div>
+                        )}
+                        {topLevelError && (
+                            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800 text-sm">
+                                {topLevelError}
+                            </div>
+                        )}
+
                         {isRegistered ? (
                             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800">
                                 ✓ Anda sudah terdaftar pada kegiatan ini.
                             </div>
-                        ) : event.status === 'cancelled' ? (
+                        ) : isCancelled ? (
                             <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
                                 Kegiatan ini telah dibatalkan.
+                            </div>
+                        ) : isCompleted ? (
+                            <div className="p-4 bg-gray-100 border border-gray-200 rounded-lg text-gray-700">
+                                Pendaftaran ditutup karena kegiatan telah selesai.
+                            </div>
+                        ) : isPending ? (
+                            <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
+                                Akun Anda masih berstatus calon relawan. Selesaikan pendaftaran relawan di{' '}
+                                <Link href={route('volunteer.apply')} className="font-bold underline">
+                                    Halaman Daftar Relawan
+                                </Link>{' '}
+                                atau keluar terlebih dahulu untuk mendaftar sebagai tamu publik.
+                            </div>
+                        ) : isAdmin ? (
+                            <div className="p-4 bg-gray-100 border border-gray-200 rounded-lg text-gray-700 text-sm">
+                                Akun Super Admin tidak mendaftar melalui formulir peserta. Gunakan Dashboard Admin untuk mengelola pendaftar.
                             </div>
                         ) : event.remaining_quota <= 0 && auth?.user ? (
                             <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800">
@@ -129,7 +188,7 @@ export default function EventDetail({ event, isRegistered }) {
 
                                 {auth?.user && (
                                     <div className="p-3 bg-gray-50 rounded-lg text-sm text-gray-600">
-                                        Mendaftar sebagai relawan: <span className="font-semibold text-gray-900">{auth.user.name}</span> ({auth.user.email})
+                                        Mendaftar sebagai relawan/pengurus: <span className="font-semibold text-gray-900">{auth.user.name}</span> ({auth.user.email})
                                     </div>
                                 )}
 
