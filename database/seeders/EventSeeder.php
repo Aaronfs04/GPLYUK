@@ -47,11 +47,20 @@ class EventSeeder extends Seeder
             'description' => 'Aksi gotong royong penanaman 500 bibit mangrove dan pembersihan sampah plastik di kawasan pesisir bersama seluruh relawan dan partisipan publik.',
             'location' => 'Pantai Indah Kapuk, Jakarta Utara',
             'location_type' => 'physical',
-            'start_at' => $now->copy()->startOfDay()->setTime(7, 0, 0),
-            'end_at' => $now->copy()->endOfDay()->setTime(17, 0, 0),
+            'category' => 'public',
+            'start_at' => $now->copy()->startOfDay(),
+            'end_at' => $now->copy()->endOfDay(),
             'quota' => 50,
-            'banner_url' => 'banners/event-mangrove.jpg',
+            'banner_url' => null,
             'is_featured' => true,
+            'form_schema' => json_encode([
+                [
+                    'id' => 'asal_institusi',
+                    'label' => 'Asal Institusi / Komunitas',
+                    'type' => 'text',
+                    'required' => false,
+                ],
+            ]),
             'status' => 'ongoing',
             'created_by_id' => $adminId,
             'created_at' => $now,
@@ -172,6 +181,33 @@ class EventSeeder extends Seeder
             'created_at' => $now->copy()->subDays(1),
         ]);
 
+        // Tamu 4 & 5: Status PENDING untuk uji tombol Terima/Tolak Admin (GPL-106)
+        DB::table('event_registrations')->insert([
+            'user_id' => null,
+            'event_id' => $eventTodayId,
+            'guest_name' => 'Rina Kusuma',
+            'guest_email' => 'rina.kusuma@gmail.com',
+            'guest_wa' => '6281234567894',
+            'status' => 'registered',
+            'approval_status' => 'pending',
+            'commitment_agreed' => true,
+            'answers' => json_encode(['asal_institusi' => 'Universitas Indonesia']),
+            'created_at' => $now->copy()->subHours(5),
+        ]);
+
+        DB::table('event_registrations')->insert([
+            'user_id' => null,
+            'event_id' => $eventTodayId,
+            'guest_name' => 'Dedi Wijaya',
+            'guest_email' => 'dedi.wijaya@gmail.com',
+            'guest_wa' => '6281234567895',
+            'status' => 'registered',
+            'approval_status' => 'pending',
+            'commitment_agreed' => true,
+            'answers' => json_encode(['asal_institusi' => 'Komunitas Hijau Jakarta']),
+            'created_at' => $now->copy()->subHours(2),
+        ]);
+
         // =========================================================================
         // 2. EVENT LAMPAU (SELESAI) -> Untuk Uji Switcher & Mode Riwayat (Read-Only)
         // =========================================================================
@@ -181,10 +217,11 @@ class EventSeeder extends Seeder
             'description' => 'Edukasi memilah sampah organik dan pembuatan pupuk kompos cair untuk ibu rumah tangga dan komunitas muda.',
             'location' => 'Aula Balai Warga, Kebayoran Baru',
             'location_type' => 'physical',
+            'category' => 'public',
             'start_at' => $now->copy()->subDays(6)->setTime(9, 0, 0),
             'end_at' => $now->copy()->subDays(6)->setTime(13, 0, 0),
             'quota' => 30,
-            'banner_url' => 'banners/event-workshop.jpg',
+            'banner_url' => null,
             'is_featured' => false,
             'status' => 'completed',
             'created_by_id' => $adminId,
@@ -211,7 +248,7 @@ class EventSeeder extends Seeder
         }
 
         // =========================================================================
-        // 3. EVENT MASA DEPAN (UPCOMING)
+        // 3. EVENT MASA DEPAN (UPCOMING - PUBLIC + FORM SCHEMA WAJIB)
         // =========================================================================
         DB::table('events')->insert([
             'title' => 'Gerakan Bersih Sungai Ciliwung & Pilah Sampah (Akan Datang)',
@@ -219,11 +256,49 @@ class EventSeeder extends Seeder
             'description' => 'Aksi susur sungai dan pengangkutan sampah anorganik bersama para penggiat lingkungan se-Jabodetabek.',
             'location' => 'Bantaran Ciliwung, Matraman',
             'location_type' => 'physical',
+            'category' => 'public',
             'start_at' => $now->copy()->addDays(7)->setTime(8, 0, 0),
             'end_at' => $now->copy()->addDays(7)->setTime(14, 0, 0),
             'quota' => 80,
-            'banner_url' => 'banners/event-sungai.jpg',
+            'banner_url' => null,
             'is_featured' => true,
+            'form_schema' => json_encode([
+                [
+                    'id' => 'asal_institusi',
+                    'label' => 'Asal Institusi / Komunitas',
+                    'type' => 'text',
+                    'required' => true,
+                ],
+                [
+                    'id' => 'bawa_tumbler',
+                    'label' => 'Apakah bersedia membawa tumbler minum sendiri?',
+                    'type' => 'select',
+                    'required' => true,
+                    'options' => ['Ya, siap membawa', 'Belum memiliki'],
+                ],
+            ]),
+            'status' => 'upcoming',
+            'created_by_id' => $adminId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        // =========================================================================
+        // 4. EVENT KHUSUS INTERNAL (UPCOMING - INTERNAL ONLY)
+        // =========================================================================
+        DB::table('events')->insert([
+            'title' => 'Rapat Koordinasi & Pelatihan Relawan Internal GPL',
+            'slug' => 'rapat-koordinasi-pelatihan-relawan-internal-gpl',
+            'description' => 'Sesi pembekalan teknis lapangan khusus relawan aktif dan pengurus DPI GPL Yuk!.',
+            'location' => 'Sekretariat GPL Yuk! (Hybrid Zoom)',
+            'location_type' => 'virtual',
+            'category' => 'internal',
+            'start_at' => $now->copy()->addDays(5)->setTime(10, 0, 0),
+            'end_at' => $now->copy()->addDays(5)->setTime(13, 0, 0),
+            'quota' => 25,
+            'banner_url' => null,
+            'is_featured' => false,
+            'form_schema' => json_encode([]),
             'status' => 'upcoming',
             'created_by_id' => $adminId,
             'created_at' => $now,
@@ -252,7 +327,7 @@ class EventSeeder extends Seeder
             'name' => 'Maya Kartika (Pelamar)',
             'email' => 'maya.pelamar@gmail.com',
             'password' => bcrypt('password123'),
-            'phone_number' => '087712345678',
+            'phone_number' => '6287712345678',
             'role_id' => DB::table('roles')->where('slug', 'pending')->value('id'),
             'division_id' => null,
             'is_active' => true,
