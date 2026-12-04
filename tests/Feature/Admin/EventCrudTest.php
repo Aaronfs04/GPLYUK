@@ -274,7 +274,10 @@ class EventCrudTest extends TestCase
     {
         Storage::fake('public');
 
-        $banner = UploadedFile::fake()->create('poster.png', 200, 'image/png');
+        $banner = UploadedFile::fake()->createWithContent(
+            'poster.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+        );
 
         $response = $this->actingAs($this->admin)->post(route('admin.events.store'), [
             'title' => 'Event Dengan Poster Banner',
