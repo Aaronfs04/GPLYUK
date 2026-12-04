@@ -33,8 +33,8 @@ class ArticleAndCmsTest extends TestCase
             'role_id' => $adminRole->id,
             'phone_number' => '628111111111',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->admin->forceFill(['email_verified_at' => now()])->save();
 
         $this->volunteer = User::create([
             'name' => 'Volunteer Fulan',
@@ -43,8 +43,8 @@ class ArticleAndCmsTest extends TestCase
             'role_id' => $volunteerRole->id,
             'phone_number' => '628222222222',
             'is_active' => true,
-            'email_verified_at' => now(),
         ]);
+        $this->volunteer->forceFill(['email_verified_at' => now()])->save();
     }
 
     public function test_guest_can_view_published_articles_and_search(): void
@@ -201,5 +201,31 @@ class ArticleAndCmsTest extends TestCase
 
         $this->assertDatabaseMissing('articles', ['id' => $article->id]);
         Storage::disk($disk)->assertMissing('articles/covers/cover.jpg');
+    }
+
+    public function test_article_html_sanitizer_blocks_unquoted_entity_and_form_xss_vectors(): void
+    {
+        $payload = [
+            'title' => 'Uji Keamanan XSS Lengkap',
+            'content' => '<p>Halo</p><a href="https://gplyuk.org">Safe</a>'
+                . '<a href=javascript:alert(1)>Unquoted</a>'
+                . '<a href="&#x6a;avascript:alert(1)">Entity</a>'
+                . '<form action="javascript:alert(1)"><button>Go</button></form>'
+                . '<svg/onload=alert(1)>',
+            'status' => 'published',
+        ];
+
+        $response = $this->actingAs($this->admin)->post(route('admin.articles.store'), $payload);
+        $response->assertRedirect();
+
+        $article = Article::where('title', 'Uji Keamanan XSS Lengkap')->firstOrFail();
+
+        $this->assertStringContainsString('<p>Halo</p>', $article->content);
+        $this->assertStringContainsString('<a href="https://gplyuk.org">Safe</a>', $article->content);
+        $this->assertStringNotContainsString('javascript:', strtolower($article->content));
+        $this->assertStringNotContainsString('<form', strtolower($article->content));
+        $this->assertStringNotContainsString('<button', strtolower($article->content));
+        $this->assertStringNotContainsString('<svg', strtolower($article->content));
+        $this->assertStringNotContainsString('onload', strtolower($article->content));
     }
 }

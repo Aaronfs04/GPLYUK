@@ -3,8 +3,13 @@ import { Head, Link } from '@inertiajs/react';
 
 export default function ArticleDetail({ article, relatedArticles }) {
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+        <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">
             <Head title={`${article.title} - GPL Yuk!`} />
+            <div className="max-w-4xl mx-auto mb-4">
+                <Link href={route('articles.index')} className="text-sm font-medium text-emerald-700 hover:underline">
+                    &larr; Kembali ke Daftar Artikel
+                </Link>
+            </div>
             <article className="max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 {article.cover_url && (
                     <img src={article.cover_url} alt={article.title} className="w-full h-80 object-cover" />
