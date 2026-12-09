@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DonationController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,18 @@ Route::get('/', function () {
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
     ]);
+});
+
+Route::post('/donasi', [DonationController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('donations.store');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/admin/transaksi/{donation}/proof-url', [DonationController::class, 'proofUrl'])
+        ->name('admin.transactions.proof-url');
+    Route::get('/admin/transaksi/{donation}/proof-stream', [DonationController::class, 'proofStream'])
+        ->middleware('signed')
+        ->name('admin.transactions.proof-stream');
 });
 
 Route::get('/dashboard', function () {
