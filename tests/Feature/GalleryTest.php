@@ -23,6 +23,7 @@ class GalleryTest extends TestCase
         $this->seed(RoleSeeder::class);
         Storage::fake('public');
         config(['inertia.testing.ensure_pages_exist' => false]);
+        $this->withoutVite();
     }
 
     private function createUserWithRole(string $slug): User

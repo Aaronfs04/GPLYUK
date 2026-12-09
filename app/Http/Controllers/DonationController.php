@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreDonationRequest;
 use App\Models\Donation;
+use App\Models\Event;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DonationController extends Controller
@@ -17,6 +19,21 @@ class DonationController extends Controller
     public function store(StoreDonationRequest $request): RedirectResponse
     {
         $validated = $request->validated();
+
+        if (! empty($validated['event_id'])) {
+            $event = Event::findOrFail($validated['event_id']);
+            if ($event->status === 'cancelled' || (float) $event->price <= 0) {
+                throw ValidationException::withMessages([
+                    'event_id' => 'Kegiatan ini tidak menerima pembayaran tiket.',
+                ]);
+            }
+            if ((float) $validated['amount'] < (float) $event->price) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Nominal pembayaran kurang dari harga tiket kegiatan.',
+                ]);
+            }
+        }
+
         $disk = config('filesystems.private_disk', 'local');
         $file = $request->file('proof_file');
         $filename = Str::uuid().'.'.$file->extension();

@@ -81,33 +81,36 @@ class EventRegistrationService
 
         $normalizedWa = $this->normalizePhoneNumber($data['guest_wa']);
 
-        // Check for duplicate active registration
-        $existing = $event->registrations()
-            ->where('status', '!=', 'cancelled')
-            ->where(function ($query) use ($data, $normalizedWa) {
-                $query->where('guest_email', $data['guest_email'])
-                    ->orWhere('guest_wa', $normalizedWa);
-            })
-            ->first();
+        return DB::transaction(function () use ($event, $data, $normalizedWa) {
+            Event::where('id', $event->id)->lockForUpdate()->firstOrFail();
 
-        if ($existing) {
-            throw ValidationException::withMessages([
-                'guest_email' => 'Email atau nomor WhatsApp Anda sudah terdaftar pada kegiatan ini.',
+            $existing = $event->registrations()
+                ->where('status', '!=', 'cancelled')
+                ->where(function ($query) use ($data, $normalizedWa) {
+                    $query->where('guest_email', $data['guest_email'])
+                        ->orWhere('guest_wa', $normalizedWa);
+                })
+                ->first();
+
+            if ($existing) {
+                throw ValidationException::withMessages([
+                    'guest_email' => 'Email atau nomor WhatsApp Anda sudah terdaftar pada kegiatan ini.',
+                ]);
+            }
+
+            return EventRegistration::create([
+                'event_id' => $event->id,
+                'user_id' => null,
+                'guest_name' => $data['guest_name'],
+                'guest_email' => $data['guest_email'],
+                'guest_wa' => $normalizedWa,
+                'status' => 'registered',
+                'approval_status' => 'pending',
+                'commitment_agreed' => true,
+                'answers' => $data['answers'] ?? [],
+                'created_at' => Carbon::now('Asia/Jakarta'),
             ]);
-        }
-
-        return EventRegistration::create([
-            'event_id' => $event->id,
-            'user_id' => null,
-            'guest_name' => $data['guest_name'],
-            'guest_email' => $data['guest_email'],
-            'guest_wa' => $normalizedWa,
-            'status' => 'registered',
-            'approval_status' => 'pending',
-            'commitment_agreed' => true,
-            'answers' => $data['answers'] ?? [],
-            'created_at' => Carbon::now('Asia/Jakarta'),
-        ]);
+        });
     }
 
     /**

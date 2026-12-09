@@ -87,6 +87,36 @@ class DonationTest extends TestCase
         Storage::disk('local')->assertExists($donation->proof_url);
     }
 
+    public function test_underpaid_event_ticket_is_rejected(): void
+    {
+        $adminRole = Role::where('slug', 'admin')->firstOrFail();
+        $creator = User::factory()->create(['role_id' => $adminRole->id]);
+        $event = Event::create([
+            'title' => 'Workshop Berbayar',
+            'slug' => 'workshop-berbayar',
+            'description' => 'Deskripsi event',
+            'location' => 'Jakarta',
+            'location_type' => 'physical',
+            'category' => 'public',
+            'start_at' => now()->addDays(5),
+            'end_at' => now()->addDays(5)->addHours(3),
+            'quota' => 50,
+            'price' => 100000,
+            'banner_url' => 'banners/test.jpg',
+            'status' => 'upcoming',
+            'created_by_id' => $creator->id,
+        ]);
+
+        $this->post(route('donations.store'), [
+            'event_id' => $event->id,
+            'sender_name' => 'Peserta Kurang Bayar',
+            'email' => 'kurang@example.com',
+            'whatsapp' => '081299998888',
+            'amount' => 10000,
+            'proof_file' => UploadedFile::fake()->image('struk.jpg'),
+        ])->assertSessionHasErrors('amount');
+    }
+
     public function test_only_admin_can_fetch_temporary_proof_url_and_stream_file(): void
     {
         $adminRole = Role::where('slug', 'admin')->firstOrFail();
