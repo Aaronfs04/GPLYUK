@@ -67,7 +67,7 @@ class GalleryTest extends TestCase
                 'event_id' => $event->id,
                 'images' => [UploadedFile::fake()->image('satu.jpg')],
             ])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $response = $this->actingAs($admin)
             ->post(route('admin.galleries.store'), [

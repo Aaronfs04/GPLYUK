@@ -146,7 +146,7 @@ class DonationTest extends TestCase
 
         $this->actingAs($volunteer)
             ->getJson(route('admin.transactions.proof-url', $donation))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $res = $this->actingAs($admin)
             ->getJson(route('admin.transactions.proof-url', $donation))
