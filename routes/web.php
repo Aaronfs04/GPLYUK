@@ -6,6 +6,8 @@ use App\Http\Controllers\Admin\OrgMemberController;
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DonationController;
+use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicArticleController;
@@ -30,6 +32,14 @@ Route::get('/struktur-organisasi', [PublicOrgStructureController::class, 'index'
 // Public Articles & Paper Reader (GPL-103, 112, 118)
 Route::get('/artikel', [PublicArticleController::class, 'index'])->name('articles.index');
 Route::get('/artikel/{article:slug}', [PublicArticleController::class, 'show'])->name('articles.show');
+
+// Public Gallery (GPL-126, 127)
+Route::get('/galeri', [GalleryController::class, 'index'])->name('gallery.index');
+
+// Public Donation & Paid Event Ticket Upload (GPL-129, 131)
+Route::post('/donasi', [DonationController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('donations.store');
 
 // Dynamic role dashboard entrypoint
 Route::get('/dashboard', [DashboardController::class, 'index'])
@@ -76,6 +86,19 @@ Route::middleware(['role:admin', 'verified'])->group(function () {
     Route::post('/admin/cms/articles', [ArticleController::class, 'store'])->name('admin.articles.store');
     Route::put('/admin/cms/articles/{article}', [ArticleController::class, 'update'])->name('admin.articles.update');
     Route::delete('/admin/cms/articles/{article}', [ArticleController::class, 'destroy'])->name('admin.articles.destroy');
+
+    // CMS Gallery (GPL-126)
+    Route::get('/admin/cms/galeri', [GalleryController::class, 'adminIndex'])->name('admin.galleries.index');
+    Route::post('/admin/cms/galeri', [GalleryController::class, 'store'])->name('admin.galleries.store');
+    Route::patch('/admin/cms/galeri/{eventPhoto}', [GalleryController::class, 'update'])->name('admin.galleries.update');
+    Route::delete('/admin/cms/galeri/{eventPhoto}', [GalleryController::class, 'destroy'])->name('admin.galleries.destroy');
+
+    // Transaction Proof Pre-Signed URL & Stream (GPL-129, 130)
+    Route::get('/admin/transaksi/{donation}/proof-url', [DonationController::class, 'proofUrl'])
+        ->name('admin.transactions.proof-url');
+    Route::get('/admin/transaksi/{donation}/proof-stream', [DonationController::class, 'proofStream'])
+        ->middleware('signed')
+        ->name('admin.transactions.proof-stream');
 });
 
 // CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)
