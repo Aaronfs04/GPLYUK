@@ -33,6 +33,28 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        $user = Auth::user();
+
+        if ($user && $user->role) {
+            $roleSlug = $user->role->slug;
+
+            if ($roleSlug === 'admin' && Route::has('admin.events.index')) {
+                return redirect()->intended(route('admin.events.index', absolute: false));
+            }
+
+            if (in_array($roleSlug, ['ketua', 'sekretaris', 'bendahara']) && Route::has('attendance.portal')) {
+                return redirect()->intended(route('attendance.portal', absolute: false));
+            }
+
+            if ($roleSlug === 'volunteer' && Route::has('volunteer.dashboard')) {
+                return redirect()->intended(route('volunteer.dashboard', absolute: false));
+            }
+
+            if ($roleSlug === 'pending' && Route::has('volunteer.apply')) {
+                return redirect()->intended(route('volunteer.apply', absolute: false));
+            }
+        }
+
         return redirect()->intended(route('dashboard', absolute: false));
     }
 
