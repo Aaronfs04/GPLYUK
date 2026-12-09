@@ -109,12 +109,21 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * Apakah user berwenang mengelola divisi tertentu
      */
-    public function canManageDivision(int|string $divisionId): bool
+    public function canManageDivision(int|string|null $divisionId): bool
     {
         if ($this->canManageAllDivisions()) {
             return true;
         }
 
+        if ($divisionId === null) {
+            return false;
+        }
+
         return $this->managedDivisions()->where('id', $divisionId)->exists();
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->notify(new \App\Notifications\QueuedVerifyEmail);
     }
 }

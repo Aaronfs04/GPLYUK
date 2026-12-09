@@ -16,6 +16,7 @@ export default function UpdateProfileInformation({
         useForm({
             name: user.name,
             email: user.email,
+            phone_number: user.phone_number || '',
         });
 
     const submit = (e) => {
@@ -67,6 +68,26 @@ export default function UpdateProfileInformation({
                     />
 
                     <InputError className="mt-2" message={errors.email} />
+                </div>
+
+                <div>
+                    <InputLabel htmlFor="phone_number" value="Nomor WhatsApp / Telepon" />
+
+                    <TextInput
+                        id="phone_number"
+                        type="text"
+                        className="mt-1 block w-full"
+                        value={data.phone_number}
+                        onChange={(e) => setData('phone_number', e.target.value)}
+                        placeholder="Contoh: 08123456789 atau 628123456789"
+                        autoComplete="tel"
+                    />
+
+                    <p className="mt-1 text-xs text-gray-500">
+                        Nomor akan dinormalisasi otomatis ke format standar internasional (awalan 628...).
+                    </p>
+
+                    <InputError className="mt-2" message={errors.phone_number} />
                 </div>
 
                 {mustVerifyEmail && user.email_verified_at === null && (

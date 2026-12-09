@@ -129,5 +129,7 @@ class UserTest extends TestCase
 
         $this->assertTrue($admin->canManageDivision($divisiA->id));
         $this->assertTrue($admin->canManageDivision($divisiB->id));
+        $this->assertFalse($sekretaris->canManageDivision(null));
+        $this->assertTrue($admin->canManageDivision(null));
     }
 }
