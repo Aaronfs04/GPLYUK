@@ -23,6 +23,7 @@ export default function AuthenticatedLayout({ header, children }) {
                 { label: 'Artikel', routeName: 'admin.articles.index', match: 'admin.articles.*' },
                 { label: 'Galeri', routeName: 'admin.galleries.index', match: 'admin.galleries.*' },
                 { label: 'Transaksi', routeName: 'admin.transactions.index', match: 'admin.transactions.*' },
+                { label: 'Gamifikasi', routeName: 'admin.gamification.index', match: 'admin.gamification.*' },
                 { label: 'Presensi', routeName: 'attendance.portal', match: 'attendance.*' },
             ];
         }
