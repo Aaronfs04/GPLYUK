@@ -2,14 +2,18 @@
 
 use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\GalleryController;
 use App\Http\Controllers\Admin\OrgMemberController;
 use App\Http\Controllers\Admin\RecruitmentController;
+use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Manager\AttendanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicArticleController;
+use App\Http\Controllers\PublicDonationController;
 use App\Http\Controllers\PublicEventController;
+use App\Http\Controllers\PublicGalleryController;
 use App\Http\Controllers\PublicOrgStructureController;
 use App\Http\Controllers\Volunteer\VolunteerApplicationController;
 use App\Http\Controllers\Volunteer\VolunteerDashboardController;
@@ -30,6 +34,15 @@ Route::get('/struktur-organisasi', [PublicOrgStructureController::class, 'index'
 // Public Articles & Paper Reader (GPL-103, 112, 118)
 Route::get('/artikel', [PublicArticleController::class, 'index'])->name('articles.index');
 Route::get('/artikel/{article:slug}', [PublicArticleController::class, 'show'])->name('articles.show');
+
+// Public Gallery Archive (GPL-126, 127)
+Route::get('/galeri', [PublicGalleryController::class, 'index'])->name('gallery.index');
+
+// Public Program Donations & Paid Event Tickets (GPL-129, 131)
+Route::get('/donasi', [PublicDonationController::class, 'index'])->name('donations.index');
+Route::post('/donasi', [PublicDonationController::class, 'store'])
+    ->middleware('throttle:10,60')
+    ->name('donations.store');
 
 // Dynamic role dashboard entrypoint
 Route::get('/dashboard', [DashboardController::class, 'index'])
@@ -76,6 +89,18 @@ Route::middleware(['role:admin', 'verified'])->group(function () {
     Route::post('/admin/cms/articles', [ArticleController::class, 'store'])->name('admin.articles.store');
     Route::put('/admin/cms/articles/{article}', [ArticleController::class, 'update'])->name('admin.articles.update');
     Route::delete('/admin/cms/articles/{article}', [ArticleController::class, 'destroy'])->name('admin.articles.destroy');
+
+    // CMS Gallery Documentation (GPL-126, 127)
+    Route::get('/admin/cms/galleries', [GalleryController::class, 'index'])->name('admin.galleries.index');
+    Route::post('/admin/cms/galleries', [GalleryController::class, 'store'])->name('admin.galleries.store');
+    Route::put('/admin/cms/galleries/{photo}', [GalleryController::class, 'update'])->name('admin.galleries.update');
+    Route::delete('/admin/cms/galleries/{photo}', [GalleryController::class, 'destroy'])->name('admin.galleries.destroy');
+
+    // Transaction Verification, QRIS Settings & Financial Export (GPL-130, 131)
+    Route::get('/admin/transaksi', [TransactionController::class, 'index'])->name('admin.transactions.index');
+    Route::patch('/admin/transaksi/{donation}/verify', [TransactionController::class, 'verify'])->name('admin.transactions.verify');
+    Route::post('/admin/transaksi/settings', [TransactionController::class, 'updateSettings'])->name('admin.transactions.settings.update');
+    Route::get('/admin/transaksi/export', [TransactionController::class, 'export'])->name('admin.transactions.export');
 });
 
 // CV URL and Temporary Signed Stream (GPL-71 - Accessible by Admin or Applicant)
@@ -83,6 +108,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/admin/rekrutmen/{application}/cv-url', [RecruitmentController::class, 'cvUrl'])->name('admin.recruitment.cv-url');
     Route::get('/admin/rekrutmen/{application}/cv-stream', [RecruitmentController::class, 'streamCv'])
         ->name('admin.recruitment.cv-stream')
+        ->middleware('signed');
+
+    // Transfer Proof URL and Temporary Signed Stream (GPL-130 - Accessible by Admin or Owner)
+    Route::get('/admin/transaksi/{donation}/proof-url', [TransactionController::class, 'proofUrl'])->name('admin.transactions.proof-url');
+    Route::get('/admin/transaksi/{donation}/proof-stream', [TransactionController::class, 'streamProof'])
+        ->name('admin.transactions.proof-stream')
         ->middleware('signed');
 });
 

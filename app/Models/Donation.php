@@ -11,7 +11,25 @@ class Donation extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['id'];
+    protected $fillable = [
+        'trx_code',
+        'user_id',
+        'event_id',
+        'registration_id',
+        'type',
+        'donor_name',
+        'donor_email',
+        'donor_wa',
+        'is_anonymous',
+        'amount',
+        'message',
+        'proof_url',
+        'status',
+        'admin_note',
+        'verified_by_id',
+        'verified_at',
+        'created_at',
+    ];
 
     protected function casts(): array
     {
@@ -31,6 +49,11 @@ class Donation extends Model
     public function event()
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function registration()
+    {
+        return $this->belongsTo(EventRegistration::class, 'registration_id');
     }
 
     public function verifiedBy()
