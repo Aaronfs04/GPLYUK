@@ -1,17 +1,18 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Public;
 
-use App\Http\Requests\RegisterEventRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Public\RegisterEventRequest;
 use App\Models\Event;
 use App\Models\User;
-use App\Services\EventRegistrationService;
+use App\Services\Events\EventRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class PublicEventController extends Controller
+class EventController extends Controller
 {
     public function __construct(
         protected EventRegistrationService $registrationService
@@ -71,8 +72,7 @@ class PublicEventController extends Controller
         $category = $request->query('category');
         $status = $request->query('status');
 
-        $query = Event::query()
-            ->where('status', '!=', 'cancelled');
+        $query = Event::query()->where('status', '!=', 'cancelled');
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -82,11 +82,11 @@ class PublicEventController extends Controller
             });
         }
 
-        if ($category && in_array($category, ['public', 'internal'])) {
+        if ($category && in_array($category, ['public', 'internal'], true)) {
             $query->where('category', $category);
         }
 
-        if ($status && in_array($status, ['upcoming', 'ongoing', 'completed'])) {
+        if ($status && in_array($status, ['upcoming', 'ongoing', 'completed'], true)) {
             $nowWib = now('Asia/Jakarta');
             match ($status) {
                 'upcoming' => $query->where('start_at', '>', $nowWib),
@@ -103,6 +103,7 @@ class PublicEventController extends Controller
         $events->getCollection()->transform(function (Event $event) {
             $event->remaining_quota = $this->registrationService->getRemainingQuota($event);
             $event->computed_status = $this->registrationService->getComputedStatus($event);
+
             return $event;
         });
 
@@ -124,13 +125,10 @@ class PublicEventController extends Controller
         $event->remaining_quota = $this->registrationService->getRemainingQuota($event);
         $event->computed_status = $this->registrationService->getComputedStatus($event);
 
-        $isRegistered = false;
-        if (auth()->check()) {
-            $isRegistered = $event->registrations()
-                ->where('user_id', auth()->id())
-                ->where('status', '!=', 'cancelled')
-                ->exists();
-        }
+        $isRegistered = auth()->check() && $event->registrations()
+            ->where('user_id', auth()->id())
+            ->where('status', '!=', 'cancelled')
+            ->exists();
 
         return Inertia::render('Public/EventDetail', [
             'event' => $event,
@@ -145,10 +143,12 @@ class PublicEventController extends Controller
     {
         if (auth()->check()) {
             $this->registrationService->registerVolunteer($event, $request->user(), $request->validated());
+
             return redirect()->back()->with('success', 'Selamat! Anda berhasil terdaftar sebagai relawan kegiatan ini.');
         }
 
         $this->registrationService->registerGuest($event, $request->validated());
+
         return redirect()->back()->with('success', 'Pendaftaran berhasil dikirim! Menunggu konfirmasi admin via WhatsApp.');
     }
 }

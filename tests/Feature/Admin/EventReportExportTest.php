@@ -229,7 +229,7 @@ class EventReportExportTest extends TestCase
 
     public function test_sanitize_cell_prefixes_leading_tab_cr_and_whitespace_formulas(): void
     {
-        $service = app(\App\Services\EventReportExportService::class);
+        $service = app(\App\Services\Exports\EventReportExportService::class);
 
         $this->assertSame("'\t=cmd", $service->sanitizeCell("\t=cmd"));
         $this->assertSame("' =cmd", $service->sanitizeCell(' =cmd'));

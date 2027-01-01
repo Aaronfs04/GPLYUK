@@ -1,12 +1,13 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Public;
 
+use App\Http\Controllers\Controller;
 use App\Models\Event;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class PublicGalleryController extends Controller
+class GalleryController extends Controller
 {
     /**
      * Public past-event photo gallery grouped by year DESC and event title. (GPL-126)

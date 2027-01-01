@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Events;
 
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\User;
+use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,7 +56,6 @@ class EventRegistrationService
 
     /**
      * Register a public guest (Door 1).
-     * Only permitted for public events.
      * Creates a record with approval_status = 'pending' (quota is NOT decremented until accepted).
      */
     public function registerGuest(Event $event, array $data): EventRegistration
@@ -66,22 +66,10 @@ class EventRegistrationService
             ]);
         }
 
-        $computedStatus = $this->getComputedStatus($event);
-        if ($computedStatus === 'cancelled') {
-            throw ValidationException::withMessages([
-                'event' => 'Kegiatan ini telah dibatalkan.',
-            ]);
-        }
+        $this->assertRegistrationOpen($event);
 
-        if ($computedStatus === 'completed') {
-            throw ValidationException::withMessages([
-                'event' => 'Pendaftaran ditutup karena kegiatan telah selesai.',
-            ]);
-        }
+        $normalizedWa = PhoneNumber::normalize($data['guest_wa'] ?? null) ?? '';
 
-        $normalizedWa = $this->normalizePhoneNumber($data['guest_wa']);
-
-        // Check for duplicate active registration
         $existing = $event->registrations()
             ->where('status', '!=', 'cancelled')
             ->where(function ($query) use ($data, $normalizedWa) {
@@ -111,26 +99,12 @@ class EventRegistrationService
     }
 
     /**
-     * Register an authenticated volunteer (Door 2).
-     * Permitted for public and internal events.
-     * Evaluates and decrements quota atomically inside DB::transaction with lockForUpdate().
+     * Register an authenticated volunteer/manager (Door 2) atomically with lockForUpdate().
      */
     public function registerVolunteer(Event $event, User $user, array $data): EventRegistration
     {
-        $computedStatus = $this->getComputedStatus($event);
-        if ($computedStatus === 'cancelled') {
-            throw ValidationException::withMessages([
-                'event' => 'Kegiatan ini telah dibatalkan.',
-            ]);
-        }
+        $this->assertRegistrationOpen($event);
 
-        if ($computedStatus === 'completed') {
-            throw ValidationException::withMessages([
-                'event' => 'Pendaftaran ditutup karena kegiatan telah selesai.',
-            ]);
-        }
-
-        // Check for duplicate active registration for this user
         $existing = $event->registrations()
             ->where('user_id', $user->id)
             ->where('status', '!=', 'cancelled')
@@ -143,11 +117,9 @@ class EventRegistrationService
         }
 
         return DB::transaction(function () use ($event, $user, $data) {
-            // Lock event row to prevent race conditions & overbooking
             $lockedEvent = Event::where('id', $event->id)->lockForUpdate()->firstOrFail();
 
-            $remainingQuota = $this->getRemainingQuota($lockedEvent);
-            if ($remainingQuota <= 0) {
+            if ($this->getRemainingQuota($lockedEvent) <= 0) {
                 throw ValidationException::withMessages([
                     'quota' => 'Kuota pendaftaran untuk kegiatan ini sudah penuh.',
                 ]);
@@ -160,7 +132,7 @@ class EventRegistrationService
                 'guest_email' => null,
                 'guest_wa' => null,
                 'status' => 'registered',
-                'approval_status' => 'accepted', // Volunteers are auto-accepted
+                'approval_status' => 'accepted',
                 'commitment_agreed' => true,
                 'answers' => $data['answers'] ?? [],
                 'created_at' => Carbon::now('Asia/Jakarta'),
@@ -184,14 +156,13 @@ class EventRegistrationService
         }
 
         if ($registration->approval_status === 'accepted') {
-            return; // Already accepted
+            return;
         }
 
         DB::transaction(function () use ($event, $registration) {
             $lockedEvent = Event::where('id', $event->id)->lockForUpdate()->firstOrFail();
 
-            $remainingQuota = $this->getRemainingQuota($lockedEvent);
-            if ($remainingQuota <= 0) {
+            if ($this->getRemainingQuota($lockedEvent) <= 0) {
                 throw ValidationException::withMessages([
                     'quota' => 'Kuota kegiatan sudah penuh. Tidak dapat menyetujui pendaftar baru.',
                 ]);
@@ -204,7 +175,7 @@ class EventRegistrationService
     }
 
     /**
-     * Reject a pending (or accepted) guest registration.
+     * Reject a guest registration.
      */
     public function rejectGuest(EventRegistration $registration, ?string $adminNote = null): void
     {
@@ -215,7 +186,7 @@ class EventRegistrationService
     }
 
     /**
-     * Generate pre-filled WhatsApp link for contacting accepted guest.
+     * Generate pre-filled WhatsApp link for contacting a participant.
      */
     public function generateWhatsAppUrl(EventRegistration $registration): ?string
     {
@@ -227,7 +198,9 @@ class EventRegistrationService
         $event = $registration->event;
         $name = $registration->guest_name ?? $registration->user?->name ?? 'Peserta';
         $eventTitle = $event?->title ?? 'Kegiatan GPL Yuk!';
-        $startAt = $event?->start_at ? Carbon::parse($event->start_at)->timezone('Asia/Jakarta')->translatedFormat('l, d F Y H:i') . ' WIB' : 'hari H';
+        $startAt = $event?->start_at
+            ? Carbon::parse($event->start_at)->timezone('Asia/Jakarta')->translatedFormat('l, d F Y H:i') . ' WIB'
+            : 'hari H';
 
         $message = match ($registration->approval_status) {
             'accepted' => "Halo {$name}, pendaftaran Anda untuk kegiatan \"{$eventTitle}\" telah DISETUJUI oleh Admin GPL Yuk! Silakan hadir tepat waktu pada {$startAt}. Sampai jumpa di lokasi!",
@@ -238,29 +211,19 @@ class EventRegistrationService
         return 'https://wa.me/' . $phone . '?text=' . rawurlencode($message);
     }
 
-    /**
-     * Normalize Indonesian phone number to international 628... format.
-     */
-    public function normalizePhoneNumber(?string $phone): ?string
+    private function assertRegistrationOpen(Event $event): void
     {
-        if (! $phone) {
-            return null;
+        $computedStatus = $this->getComputedStatus($event);
+        if ($computedStatus === 'cancelled') {
+            throw ValidationException::withMessages([
+                'event' => 'Kegiatan ini telah dibatalkan.',
+            ]);
         }
 
-        $clean = preg_replace('/[^0-9]/', '', $phone);
-
-        if (str_starts_with($clean, '08')) {
-            return '62' . substr($clean, 1);
+        if ($computedStatus === 'completed') {
+            throw ValidationException::withMessages([
+                'event' => 'Pendaftaran ditutup karena kegiatan telah selesai.',
+            ]);
         }
-
-        if (str_starts_with($clean, '8')) {
-            return '62' . $clean;
-        }
-
-        if (str_starts_with($clean, '628')) {
-            return $clean;
-        }
-
-        return $clean;
     }
 }

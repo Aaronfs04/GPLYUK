@@ -28,7 +28,16 @@
 2. **Keep It Simple:**
    - **Validation:** Use Laravel `FormRequest` classes (`app/Http/Requests/...`).
    - **Controllers:** Keep controllers thin (`Inertia::render` or `redirect()->back()->with('success', '...')`).
-   - **Services:** Only create a Service class when there is multi-step transactional/concurrency logic (`EventRegistrationService`, `AttendanceService`, `EventReportExportService`).
+   - **Services:** Only create a Service class when there is multi-step transactional/concurrency/export logic.
+   - **Backend Directory Map (Refined Laravel Grouping):**
+     - `app/Support/`: `PhoneNumber`, `HtmlSanitizer`, `MediaStorage`
+     - `app/Services/Attendance/`: `AttendanceService`
+     - `app/Services/Donations/`: `TransactionService`
+     - `app/Services/Events/`: `EventRegistrationService`
+     - `app/Services/Exports/`: `AbstractSpreadsheetExporter`, `EventReportExportService`, `TransactionExportService`
+     - `app/Http/Controllers/{Public,Admin/Cms,Admin,Auth,Manager,Volunteer}/`
+     - `app/Http/Requests/{Public,Admin/Cms,Admin,Auth,Manager,Volunteer}/`
+     - `routes/`: `web.php` (orchestrator) → `public.php`, `portal.php`, `admin.php`, `auth.php`
 3. **Database Migrations Are Already Aligned:**
    - All MVP & Phase 2 schema updates are **already migrated** in `database/migrations/2026_11_18_000000_align_mvp_and_phase2_schema.php`.
    - **DO NOT create duplicate migrations** for `org_members`, `volunteer_applications`, or the new columns on `events`, `event_registrations`, `attendances`, and `articles`.

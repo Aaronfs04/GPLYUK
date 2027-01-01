@@ -8,20 +8,23 @@ use App\Models\Division;
 use App\Models\Role;
 use App\Models\VolunteerApplication;
 use App\Notifications\VolunteerApplicationDecisionNotification;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RecruitmentController extends Controller
 {
+    public function __construct(
+        protected MediaStorage $mediaStorage
+    ) {}
+
     /**
-     * Tampilkan daftar pelamar relawan dengan filter status & divisi.
+     * Display volunteer applications with status, division, and search filters. (GPL-71)
      */
     public function index(Request $request): Response
     {
@@ -39,7 +42,7 @@ class RecruitmentController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = '%'.$request->search.'%';
+            $search = '%' . $request->search . '%';
             $query->whereHas('user', function ($q) use ($search) {
                 $q->where('name', 'like', $search)
                     ->orWhere('email', 'like', $search)
@@ -47,40 +50,33 @@ class RecruitmentController extends Controller
             });
         }
 
-        $applications = $query->latest('id')->paginate(10)->withQueryString();
-
-        $divisions = Division::select('id', 'name', 'slug')->orderBy('id')->get();
-
         return Inertia::render('Admin/Recruitment/Index', [
-            'applications' => $applications,
-            'divisions' => $divisions,
+            'applications' => $query->latest('id')->paginate(10)->withQueryString(),
+            'divisions' => Division::select('id', 'name', 'slug')->orderBy('id')->get(),
             'filters' => $request->only(['status', 'division_id', 'search']),
         ]);
     }
 
     /**
-     * Dapatkan Pre-Signed Temporary URL (15 Menit) untuk melihat berkas CV pelamar (Anti-IDOR).
+     * Return 15-minute temporary pre-signed URL for private CV inspection (Anti-IDOR). (GPL-71)
      */
     public function cvUrl(Request $request, VolunteerApplication $application): JsonResponse
     {
-        // Anti-IDOR check: Hanya admin atau pemilik aplikasi yang dapat mengakses
         if (! $request->user()->hasRole('admin') && $request->user()->id !== $application->user_id) {
             abort(403, 'Anda tidak memiliki hak akses untuk melihat berkas ini.');
         }
 
-        $disk = config('filesystems.private_disk', 'local');
+        $url = $this->mediaStorage->temporaryPrivateUrl(
+            $application->cv_path,
+            'admin.recruitment.cv-stream',
+            ['application' => $application->id]
+        );
 
-        $url = $disk === 's3'
-            ? Storage::disk('s3')->temporaryUrl($application->cv_path, now()->addMinutes(15))
-            : URL::temporarySignedRoute('admin.recruitment.cv-stream', now()->addMinutes(15), ['application' => $application->id]);
-
-        return response()->json([
-            'url' => $url,
-        ]);
+        return response()->json(['url' => $url]);
     }
 
     /**
-     * Stream file CV secara privat untuk local fallback temporary signed route.
+     * Stream private CV file for local temporary signed route fallback. (GPL-71)
      */
     public function streamCv(Request $request, VolunteerApplication $application): StreamedResponse
     {
@@ -88,21 +84,18 @@ class RecruitmentController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
-        $disk = config('filesystems.private_disk', 'local');
-
-        if (! Storage::disk($disk)->exists($application->cv_path)) {
-            abort(404, 'Berkas CV tidak ditemukan di penyimpanan server.');
-        }
-
-        return Storage::disk($disk)->response($application->cv_path, $application->cv_original_name);
+        return $this->mediaStorage->streamPrivateFile(
+            $application->cv_path,
+            $application->cv_original_name,
+            'Berkas CV tidak ditemukan di penyimpanan server.'
+        );
     }
 
     /**
-     * Putuskan penerimaan atau penolakan calon relawan (Final / Immutable).
+     * Decide approval or rejection for a pending application (immutable). (GPL-71)
      */
     public function decision(RecruitmentDecisionRequest $request, VolunteerApplication $application): RedirectResponse
     {
-        // Hanya aplikasi berstatus pending yang dapat diputuskan
         if ($application->status !== 'pending') {
             abort(422, 'Keputusan seleksi hanya dapat diproses pada aplikasi berstatus pending.');
         }
@@ -129,7 +122,6 @@ class RecruitmentController extends Controller
             return redirect()->back()->with('success', "Pelamar {$applicant->name} berhasil diterima dan dipromosikan sebagai Relawan Resmi!");
         }
 
-        // Keputusan Reject
         $application->update([
             'status' => 'rejected',
             'admin_note' => $request->validated('admin_note'),

@@ -1,13 +1,14 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Public;
 
+use App\Http\Controllers\Controller;
 use App\Models\Article;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class PublicArticleController extends Controller
+class ArticleController extends Controller
 {
     /**
      * Display public list of published articles with search filter. (GPL-112)
@@ -44,7 +45,6 @@ class PublicArticleController extends Controller
      */
     public function show(Article $article): Response
     {
-        // Only allow published articles unless user is admin
         if ($article->status !== 'published' && (! auth()->check() || ! auth()->user()->hasRole('admin'))) {
             abort(404, 'Artikel tidak ditemukan.');
         }

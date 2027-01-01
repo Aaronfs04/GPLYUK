@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Requests;
+namespace App\Http\Requests\Public;
 
 use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
@@ -9,7 +9,6 @@ class RegisterEventRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // Only guests, volunteers, and DPI managers may register via Door 1 / Door 2
         if ($this->user() && $this->user()->hasRole(['pending', 'admin'])) {
             return false;
         }
@@ -47,13 +46,11 @@ class RegisterEventRequest extends FormRequest
                 return;
             }
 
-            // Guest can only register for public events
             if (! $this->user() && $event->category !== 'public') {
                 $validator->errors()->add('category', 'Kegiatan internal hanya dapat diikuti oleh relawan terdaftar.');
                 return;
             }
 
-            // Validate custom form_schema questions
             $schema = $event->form_schema ?? [];
             $answers = $this->input('answers', []);
 

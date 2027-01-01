@@ -1,13 +1,15 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Public;
 
-use App\Http\Requests\StoreDonationRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Public\StoreDonationRequest;
 use App\Models\AppSetting;
 use App\Models\Donation;
 use App\Models\Event;
 use App\Models\EventRegistration;
-use App\Services\EventRegistrationService;
+use App\Services\Events\EventRegistrationService;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -15,8 +17,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class PublicDonationController extends Controller
+class DonationController extends Controller
 {
+    public function __construct(
+        protected EventRegistrationService $registrationService,
+        protected MediaStorage $mediaStorage
+    ) {}
+
     /**
      * Public donation & paid event ticket instructions page. (GPL-129)
      */
@@ -28,7 +35,6 @@ class PublicDonationController extends Controller
             ->orderByDesc('start_at')
             ->get();
 
-        // Only expose safe public fields for transparency feed (never email, WA, or proof_url)
         $recentDonations = Donation::query()
             ->with('event:id,title')
             ->where('status', 'verified')
@@ -60,15 +66,14 @@ class PublicDonationController extends Controller
     /**
      * Store donation / paid ticket transfer proof privately with unique TRX code. (GPL-129)
      */
-    public function store(StoreDonationRequest $request, EventRegistrationService $registrationService): RedirectResponse
+    public function store(StoreDonationRequest $request): RedirectResponse
     {
         $validated = $request->validated();
         $userId = auth()->id();
 
-        // Validate event eligibility & minimum ticket price for event_ticket payments (BUG-003)
         if ($validated['type'] === 'event_ticket' && ! empty($validated['event_id'])) {
             $event = Event::findOrFail($validated['event_id']);
-            $computedStatus = $registrationService->getComputedStatus($event);
+            $computedStatus = $this->registrationService->getComputedStatus($event);
 
             if (in_array($computedStatus, ['cancelled', 'completed'], true)) {
                 throw ValidationException::withMessages([
@@ -90,7 +95,6 @@ class PublicDonationController extends Controller
             }
         }
 
-        // Anti-IDOR verification if caller explicitly links a registration_id (BUG-002)
         if (! empty($validated['registration_id'])) {
             $registration = EventRegistration::find($validated['registration_id']);
             if (! $registration || (int) $registration->event_id !== (int) ($validated['event_id'] ?? 0)) {
@@ -99,13 +103,11 @@ class PublicDonationController extends Controller
                 ]);
             }
 
-            if ($userId !== null) {
-                $owns = $registration->user_id !== null && (int) $registration->user_id === (int) $userId;
-            } else {
-                $owns = $registration->user_id === null
+            $owns = $userId !== null
+                ? ($registration->user_id !== null && (int) $registration->user_id === (int) $userId)
+                : ($registration->user_id === null
                     && $registration->guest_email !== null
-                    && strtolower($registration->guest_email) === $validated['donor_email'];
-            }
+                    && strtolower($registration->guest_email) === $validated['donor_email']);
 
             if (! $owns) {
                 abort(403, 'Anda tidak berhak menautkan pendaftaran milik pengguna lain.');
@@ -117,11 +119,7 @@ class PublicDonationController extends Controller
             $trxCode = $datePrefix . strtoupper(Str::random(4));
         } while (Donation::where('trx_code', $trxCode)->exists());
 
-        // Store transfer proof privately using UUID filename (never original client name)
-        $file = $request->file('proof_file');
-        $disk = config('filesystems.private_disk', 'local');
-        $filename = Str::uuid() . '.' . $file->extension();
-        $proofPath = $file->storeAs('proofs', $filename, $disk);
+        $proofPath = $this->mediaStorage->storePrivateFile($request->file('proof_file'), 'proofs');
 
         Donation::create([
             'trx_code' => $trxCode,

@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Http\Requests\Admin;
+namespace App\Http\Requests\Admin\Cms;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class UpdateOrgMemberRequest extends FormRequest
+class StoreOrgMemberRequest extends FormRequest
 {
     public function authorize(): bool
     {

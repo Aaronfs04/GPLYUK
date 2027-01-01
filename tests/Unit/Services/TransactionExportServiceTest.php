@@ -5,8 +5,7 @@ namespace Tests\Unit\Services;
 use App\Models\Donation;
 use App\Models\Event;
 use App\Models\User;
-use App\Services\EventReportExportService;
-use App\Services\TransactionExportService;
+use App\Services\Exports\TransactionExportService;
 use Carbon\Carbon;
 use Tests\TestCase;
 
@@ -14,7 +13,7 @@ class TransactionExportServiceTest extends TestCase
 {
     private function makeService(): TransactionExportService
     {
-        return new TransactionExportService(new EventReportExportService);
+        return new TransactionExportService;
     }
 
     private function invokeProtected(TransactionExportService $service, string $method, array $args): mixed

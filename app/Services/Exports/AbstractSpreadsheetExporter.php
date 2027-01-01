@@ -1,46 +1,43 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Exports;
 
-use App\Models\Donation;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use ZipArchive;
 
-class TransactionExportService
+abstract class AbstractSpreadsheetExporter
 {
-    protected array $headers = [
-        'Kode Transaksi',
-        'Tanggal (WIB)',
-        'Tipe',
-        'Program / Kegiatan',
-        'Nama Pengirim',
-        'Email',
-        'No WhatsApp',
-        'Nominal (Rp)',
-        'Status',
-        'Diverifikasi Oleh',
-        'Waktu Verifikasi (WIB)',
-        'Catatan Admin',
-    ];
+    /**
+     * Ordered column headers for the exported CSV/XLSX sheet.
+     *
+     * @return list<string>
+     */
+    abstract protected function headers(): array;
 
-    public function __construct(
-        protected EventReportExportService $cellSanitizer
-    ) {}
+    /**
+     * Map a single Eloquent record into sanitized row cells matching headers().
+     *
+     * @return list<string>
+     */
+    abstract protected function formatRow(Model $record): array;
 
-    public function export(?string $status = 'verified', string $format = 'xlsx'): StreamedResponse
-    {
+    /**
+     * Stream a query result as either native OOXML (.xlsx) or UTF-8 BOM (.csv).
+     * // ponytail: minimal native ZipArchive OOXML xlsx without external spreadsheet library
+     */
+    protected function streamExport(
+        Builder|Relation $query,
+        string $filenamePrefix,
+        string $sheetName,
+        string $format = 'xlsx'
+    ): StreamedResponse {
         $ext = $format === 'xlsx' ? 'xlsx' : 'csv';
-        $filename = 'Laporan-Transaksi-GPL-' . Carbon::now('Asia/Jakarta')->format('YmdHis') . '.' . $ext;
-
-        $query = Donation::query()
-            ->with(['event:id,title', 'verifiedBy:id,name'])
-            ->orderBy('created_at', 'asc');
-
-        if ($status && in_array($status, ['pending', 'verified', 'rejected'], true)) {
-            $query->where('status', $status);
-        }
+        $filename = $filenamePrefix . '-' . Carbon::now('Asia/Jakarta')->format('YmdHis') . '.' . $ext;
 
         $httpHeaders = [
             'Content-Type' => $ext === 'xlsx'
@@ -53,17 +50,18 @@ class TransactionExportService
         ];
 
         if ($ext === 'xlsx') {
-            return $this->streamXlsx($query, $httpHeaders);
+            return $this->streamXlsx($query, $sheetName, $httpHeaders);
         }
 
         return new StreamedResponse(function () use ($query) {
             $handle = fopen('php://output', 'w');
+            // Prepend UTF-8 BOM so Microsoft Excel renders characters and accents properly
             fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($handle, $this->headers);
+            fputcsv($handle, $this->headers());
 
             $query->chunk(100, function ($rows) use ($handle) {
-                foreach ($rows as $donation) {
-                    fputcsv($handle, $this->formatRow($donation));
+                foreach ($rows as $record) {
+                    fputcsv($handle, $this->formatRow($record));
                 }
             });
 
@@ -71,14 +69,14 @@ class TransactionExportService
         }, 200, $httpHeaders);
     }
 
-    protected function streamXlsx($query, array $httpHeaders): StreamedResponse
+    protected function streamXlsx(Builder|Relation $query, string $sheetName, array $httpHeaders): StreamedResponse
     {
-        return new StreamedResponse(function () use ($query) {
-            $sheetTempPath = tempnam(sys_get_temp_dir(), 'gpl_trx_sheet_');
-            $xlsxTempPath = tempnam(sys_get_temp_dir(), 'gpl_trx_xlsx_');
+        return new StreamedResponse(function () use ($query, $sheetName) {
+            $sheetTempPath = tempnam(sys_get_temp_dir(), 'gpl_sheet_');
+            $xlsxTempPath = tempnam(sys_get_temp_dir(), 'gpl_xlsx_');
 
             if ($sheetTempPath === false || $xlsxTempPath === false) {
-                throw new RuntimeException('Unable to create temporary files for XLSX export.');
+                throw new RuntimeException('Gagal membuat file sementara untuk export Excel.');
             }
 
             try {
@@ -86,12 +84,12 @@ class TransactionExportService
                 fwrite($sheetHandle, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
 
-                $rowIndex = 1;
-                fwrite($sheetHandle, $this->buildXmlRow($rowIndex++, $this->headers));
+                $rowNumber = 1;
+                fwrite($sheetHandle, $this->buildXmlRow($rowNumber++, $this->headers()));
 
-                $query->chunk(100, function ($rows) use ($sheetHandle, &$rowIndex) {
-                    foreach ($rows as $donation) {
-                        fwrite($sheetHandle, $this->buildXmlRow($rowIndex++, $this->formatRow($donation)));
+                $query->chunk(100, function ($rows) use ($sheetHandle, &$rowNumber) {
+                    foreach ($rows as $record) {
+                        fwrite($sheetHandle, $this->buildXmlRow($rowNumber++, $this->formatRow($record)));
                     }
                 });
 
@@ -100,8 +98,10 @@ class TransactionExportService
 
                 $zip = new ZipArchive();
                 if ($zip->open($xlsxTempPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-                    throw new RuntimeException('Unable to create XLSX archive.');
+                    throw new RuntimeException('Gagal menginisialisasi arsip XLSX.');
                 }
+
+                $safeSheetName = htmlspecialchars($sheetName, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
                 $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -116,7 +116,7 @@ class TransactionExportService
                     . '</Relationships>');
                 $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                    . '<sheets><sheet name="Transaksi" sheetId="1" r:id="rId1"/></sheets></workbook>');
+                    . "<sheets><sheet name=\"{$safeSheetName}\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
                 $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                     . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
@@ -132,34 +132,53 @@ class TransactionExportService
         }, 200, $httpHeaders);
     }
 
-    protected function buildXmlRow(int $rowIndex, array $cells): string
+    /**
+     * Build a single OOXML worksheet row using inline strings with XML 1.0 control-char stripping.
+     */
+    protected function buildXmlRow(int $rowNumber, array $cells): string
     {
-        $xml = '<row r="' . $rowIndex . '">';
-        foreach (array_values($cells) as $colIdx => $cell) {
-            $colLetter = chr(ord('A') + $colIdx);
-            // Strip illegal XML 1.0 control characters so Excel/OOXML stays valid (BUG-004)
-            $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) $cell) ?? (string) $cell;
-            $escaped = htmlspecialchars($clean, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-            $xml .= '<c r="' . $colLetter . $rowIndex . '" t="inlineStr"><is><t xml:space="preserve">' . $escaped . '</t></is></c>';
+        $xml = "<row r=\"{$rowNumber}\">";
+
+        foreach (array_values($cells) as $colIdx => $value) {
+            $cellRef = $this->columnLetter($colIdx) . $rowNumber;
+            $cleaned = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) $value) ?? (string) $value;
+            $escaped = htmlspecialchars($cleaned, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $xml .= "<c r=\"{$cellRef}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{$escaped}</t></is></c>";
         }
+
         return $xml . '</row>';
     }
 
-    protected function formatRow(Donation $donation): array
+    protected function columnLetter(int $index): string
     {
-        return [
-            $this->cellSanitizer->sanitizeCell($donation->trx_code ?? ('#' . $donation->id)),
-            $donation->created_at ? $donation->created_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') . ' WIB' : '-',
-            $donation->type === 'event_ticket' ? 'Tiket Kegiatan' : 'Donasi Program',
-            $this->cellSanitizer->sanitizeCell($donation->event?->title ?? 'Umum'),
-            $this->cellSanitizer->sanitizeCell($donation->donor_name . ($donation->is_anonymous ? ' (Anonim Publik)' : '')),
-            $this->cellSanitizer->sanitizeCell($donation->donor_email ?? '-'),
-            $this->cellSanitizer->sanitizeCell($donation->donor_wa ?? '-'),
-            number_format((float) $donation->amount, 2, '.', ''),
-            ucfirst($donation->status),
-            $this->cellSanitizer->sanitizeCell($donation->verifiedBy?->name ?? '-'),
-            $donation->verified_at ? $donation->verified_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') . ' WIB' : '-',
-            $this->cellSanitizer->sanitizeCell($donation->admin_note ?? '-'),
-        ];
+        $letter = '';
+        while ($index >= 0) {
+            $letter = chr(($index % 26) + 65) . $letter;
+            $index = intdiv($index, 26) - 1;
+        }
+
+        return $letter;
+    }
+
+    /**
+     * Prevent CSV/Excel Formula Injection (AGENTS.md Section 7.4).
+     */
+    public function sanitizeCell(?string $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        $firstChar = $value[0];
+        $trimmedFirst = ltrim($value)[0] ?? '';
+
+        if (
+            in_array($firstChar, ['=', '+', '-', '@', "\t", "\r"], true)
+            || in_array($trimmedFirst, ['=', '+', '-', '@'], true)
+        ) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 }

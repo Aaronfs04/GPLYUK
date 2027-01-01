@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Requests;
+namespace App\Http\Requests\Public;
 
+use App\Support\PhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreDonationRequest extends FormRequest
@@ -13,25 +14,11 @@ class StoreDonationRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $normalizedWa = null;
-        if (is_string($this->donor_wa)) {
-            $cleaned = preg_replace('/[^0-9]/', '', $this->donor_wa);
-            if (str_starts_with($cleaned, '08')) {
-                $normalizedWa = '628' . substr($cleaned, 2);
-            } elseif (str_starts_with($cleaned, '628')) {
-                $normalizedWa = $cleaned;
-            } elseif (str_starts_with($cleaned, '8')) {
-                $normalizedWa = '628' . substr($cleaned, 1);
-            } else {
-                $normalizedWa = $cleaned;
-            }
-        }
-
         $this->merge([
             'type' => is_string($this->type) && $this->type !== '' ? $this->type : 'donation',
             'donor_name' => is_string($this->donor_name) ? trim($this->donor_name) : $this->donor_name,
             'donor_email' => is_string($this->donor_email) ? strtolower(trim($this->donor_email)) : $this->donor_email,
-            'donor_wa' => $normalizedWa,
+            'donor_wa' => PhoneNumber::normalize($this->donor_wa),
             'message' => is_string($this->message) ? trim($this->message) : $this->message,
         ]);
     }

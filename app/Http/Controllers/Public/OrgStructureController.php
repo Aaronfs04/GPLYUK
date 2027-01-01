@@ -1,13 +1,14 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Public;
 
+use App\Http\Controllers\Controller;
 use App\Models\OrgMember;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class PublicOrgStructureController extends Controller
+class OrgStructureController extends Controller
 {
     /**
      * Display public organization structure grouped by DPI and Divisions for selected period. (GPL-68)
@@ -20,7 +21,6 @@ class PublicOrgStructureController extends Controller
             ->pluck('period')
             ->toArray();
 
-        // Default to latest available period or current year
         $currentPeriod = $request->query('period');
         if (! $currentPeriod || ! in_array($currentPeriod, $availablePeriods, true)) {
             $currentPeriod = ! empty($availablePeriods) ? $availablePeriods[0] : '2026/2027';
