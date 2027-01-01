@@ -10,7 +10,7 @@ test.describe('Public Showcase & Content Flows', () => {
 
         // 1. Landing Page
         await page.goto('/');
-        await expect(page.getByRole('heading', { name: /Gerakan Peduli Lingkungan/i })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /Green Planet Leaders!/i })).toBeVisible();
         await expect(page.getByText('Relawan Aktif')).toBeVisible();
 
         // 2. Tentang Kami (/tentang-kami)

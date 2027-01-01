@@ -12,8 +12,22 @@ export default {
 
     theme: {
         extend: {
+            colors: {
+                gpl: {
+                    cream: '#FCFAF1',
+                    green: '#46AD75',
+                    sage: '#849D61',
+                    forest: '#243824',
+                    charcoal: '#373737',
+                    yellow: '#FFD96A',
+                    orange: '#FF974C',
+                },
+            },
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                display: ['"Lazy Dog"', '"Patrick Hand"', 'cursive'],
+                fredoka: ['Fredoka', ...defaultTheme.fontFamily.sans],
+                poppins: ['Poppins', ...defaultTheme.fontFamily.sans],
             },
         },
     },

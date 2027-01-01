@@ -1,3 +1,52 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@font-face {
+    font-family: 'Lazy Dog';
+    src: url('/fonts/LazyDog.woff2') format('woff2'),
+         url('/fonts/LazyDog.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@keyframes gplFloat {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+    50% {
+        transform: translateY(-8px) rotate(2deg);
+    }
+}
+
+@keyframes gplFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-gpl-float {
+    animation: gplFloat 5s ease-in-out infinite;
+}
+
+.animate-gpl-float-delayed {
+    animation: gplFloat 6s ease-in-out 1.2s infinite;
+}
+
+.animate-gpl-fade-up {
+    animation: gplFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-gpl-float,
+    .animate-gpl-float-delayed,
+    .animate-gpl-fade-up {
+        animation: none !important;
+    }
+}
