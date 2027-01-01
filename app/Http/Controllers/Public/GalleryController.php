@@ -14,14 +14,16 @@ class GalleryController extends Controller
      */
     public function index(): Response
     {
-        $events = Event::query()
+        $paginatedEvents = Event::query()
             ->where('status', '!=', 'cancelled')
             ->whereHas('photos')
             ->with(['photos' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')])
             ->orderByDesc('start_at')
-            ->get();
+            ->orderBy('title')
+            ->paginate(12)
+            ->withQueryString();
 
-        $galleries = $events
+        $galleries = $paginatedEvents->getCollection()
             ->groupBy(fn (Event $event) => (int) $event->start_at->timezone('Asia/Jakarta')->year)
             ->sortKeysDesc()
             ->map(fn ($yearEvents, int $year) => [
@@ -43,6 +45,13 @@ class GalleryController extends Controller
 
         return Inertia::render('Public/Gallery', [
             'galleries' => $galleries,
+            'pagination' => [
+                'current_page' => $paginatedEvents->currentPage(),
+                'last_page' => $paginatedEvents->lastPage(),
+                'per_page' => $paginatedEvents->perPage(),
+                'total' => $paginatedEvents->total(),
+                'links' => $paginatedEvents->linkCollection(),
+            ],
         ]);
     }
 }

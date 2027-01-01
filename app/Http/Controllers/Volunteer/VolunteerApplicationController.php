@@ -51,6 +51,10 @@ class VolunteerApplicationController extends Controller
      */
     public function store(StoreVolunteerApplicationRequest $request): RedirectResponse
     {
+        if (VolunteerApplication::where('user_id', $request->user()->id)->where('status', 'pending')->exists()) {
+            return redirect()->back()->with('error', 'Anda masih memiliki pendaftaran relawan yang sedang diproses.');
+        }
+
         $file = $request->file('cv_file');
         $storedPath = $this->mediaStorage->storePrivateFile($file, 'cvs/applications');
 

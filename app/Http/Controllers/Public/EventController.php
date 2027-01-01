@@ -24,13 +24,20 @@ class EventController extends Controller
     public function landing(): Response
     {
         $appendMetrics = function (Event $event) {
-            $event->remaining_quota = $this->registrationService->getRemainingQuota($event);
+            $event->remaining_quota = isset($event->accepted_registrations_count)
+                ? max(0, $event->quota - $event->accepted_registrations_count)
+                : $this->registrationService->getRemainingQuota($event);
             $event->computed_status = $this->registrationService->getComputedStatus($event);
 
             return $event;
         };
 
+        $acceptedCount = ['registrations as accepted_registrations_count' => fn ($q) => $q
+            ->where('approval_status', 'accepted')
+            ->where('status', '!=', 'cancelled')];
+
         $featuredEvents = Event::query()
+            ->withCount($acceptedCount)
             ->where('is_featured', true)
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->orderBy('start_at', 'asc')
@@ -39,6 +46,7 @@ class EventController extends Controller
             ->map($appendMetrics);
 
         $upcomingEvents = Event::query()
+            ->withCount($acceptedCount)
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->orderBy('start_at', 'asc')
             ->get()

@@ -106,7 +106,7 @@ class MediaStorage
      */
     public function storePrivateFile(UploadedFile $file, string $directory): string
     {
-        $extension = $file->getClientOriginalExtension() ?: $file->extension();
+        $extension = $file->extension() ?: $file->getClientOriginalExtension();
         $filename = Str::uuid() . '.' . strtolower($extension);
 
         return $file->storeAs($directory, $filename, $this->privateDisk());
