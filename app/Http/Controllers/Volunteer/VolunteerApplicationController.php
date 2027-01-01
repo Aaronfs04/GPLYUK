@@ -6,22 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Volunteer\StoreVolunteerApplicationRequest;
 use App\Models\Division;
 use App\Models\VolunteerApplication;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VolunteerApplicationController extends Controller
 {
+    public function __construct(
+        protected MediaStorage $mediaStorage
+    ) {}
+
     /**
-     * Tampilkan formulir pendaftaran relawan atau status pendaftaran aktif (State A/B/C).
+     * Display volunteer application form or current status state (State A/B/C). (GPL-70)
      */
     public function index(Request $request): Response
     {
-        $divisions = Division::select('id', 'name', 'slug')
-            ->orderBy('id')
-            ->get();
+        $divisions = Division::select('id', 'name', 'slug')->orderBy('id')->get();
 
         $latest = VolunteerApplication::with('divisionChoice:id,name')
             ->where('user_id', $request->user()->id)
@@ -45,7 +47,7 @@ class VolunteerApplicationController extends Controller
     }
 
     /**
-     * Simpan pengajuan aplikasi relawan beserta berkas CV ke storage privat.
+     * Store volunteer application and private UUID-named CV file. (GPL-70)
      */
     public function store(StoreVolunteerApplicationRequest $request): RedirectResponse
     {
@@ -54,10 +56,7 @@ class VolunteerApplicationController extends Controller
         }
 
         $file = $request->file('cv_file');
-        $filename = (string) Str::uuid() . '.' . $file->extension();
-
-        $privateDisk = config('filesystems.private_disk', 'local');
-        $storedPath = $file->storeAs('cvs/applications', $filename, $privateDisk);
+        $storedPath = $this->mediaStorage->storePrivateFile($file, 'cvs/applications');
 
         VolunteerApplication::create([
             'user_id' => $request->user()->id,

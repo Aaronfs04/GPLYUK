@@ -6,7 +6,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Role;
 use App\Models\User;
-use App\Services\EventRegistrationService;
+use App\Services\Events\EventRegistrationService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;

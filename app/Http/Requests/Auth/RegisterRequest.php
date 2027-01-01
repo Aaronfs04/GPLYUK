@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
@@ -21,28 +22,10 @@ class RegisterRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $normalizedPhone = null;
-
-        if ($this->has('phone_number') && is_string($this->phone_number)) {
-            // Hapus karakter non-digit selain tanda tambah di awal
-            $phone = trim($this->phone_number);
-            $phone = preg_replace('/[^0-9+]/', '', $phone);
-
-            if (str_starts_with($phone, '+62')) {
-                $phone = substr($phone, 1); // Buang '+' -> '62...'
-            } elseif (str_starts_with($phone, '08')) {
-                $phone = '628'.substr($phone, 2);
-            } elseif (str_starts_with($phone, '8')) {
-                $phone = '628'.substr($phone, 1);
-            }
-
-            $normalizedPhone = $phone;
-        }
-
         $this->merge([
             'email' => is_string($this->email) ? strtolower(trim($this->email)) : null,
             'name' => is_string($this->name) ? trim($this->name) : null,
-            'phone_number' => $normalizedPhone,
+            'phone_number' => $this->has('phone_number') ? PhoneNumber::normalize($this->phone_number) : null,
         ]);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -15,13 +16,7 @@ class ProfileUpdateRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->has('phone_number') && $this->phone_number !== null) {
-            $phone = preg_replace('/[^0-9]/', '', (string) $this->phone_number);
-            if (str_starts_with($phone, '08')) {
-                $phone = '628' . substr($phone, 2);
-            } elseif (str_starts_with($phone, '8')) {
-                $phone = '62' . $phone;
-            }
-            $this->merge(['phone_number' => $phone]);
+            $this->merge(['phone_number' => PhoneNumber::normalize($this->phone_number)]);
         }
     }
 

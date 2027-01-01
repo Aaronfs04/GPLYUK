@@ -21,6 +21,8 @@ export default function AuthenticatedLayout({ header, children }) {
                 { label: 'Users', routeName: 'admin.users.index', match: 'admin.users.*' },
                 { label: 'Struktur Org', routeName: 'admin.org-members.index', match: 'admin.org-members.*' },
                 { label: 'Artikel', routeName: 'admin.articles.index', match: 'admin.articles.*' },
+                { label: 'Galeri', routeName: 'admin.galleries.index', match: 'admin.galleries.*' },
+                { label: 'Transaksi', routeName: 'admin.transactions.index', match: 'admin.transactions.*' },
                 { label: 'Presensi', routeName: 'attendance.portal', match: 'attendance.*' },
             ];
         }

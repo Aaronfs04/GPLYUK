@@ -2,56 +2,105 @@
 
 namespace Tests\Unit\Requests;
 
-use App\Http\Requests\StoreDonationRequest;
+use App\Http\Requests\Public\StoreDonationRequest;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
-use ReflectionMethod;
 use Tests\TestCase;
 
 class StoreDonationRequestTest extends TestCase
 {
-    private function prepareRequest(array $input): StoreDonationRequest
-    {
-        $request = new StoreDonationRequest;
-        $request->initialize($input);
+    use RefreshDatabase;
 
-        $reflection = new ReflectionMethod($request, 'prepareForValidation');
-        $reflection->setAccessible(true);
-        $reflection->invoke($request);
+    private function invokePrepare(array $payload): StoreDonationRequest
+    {
+        $request = StoreDonationRequest::create('/donasi', 'POST', $payload);
+        $method = (new \ReflectionClass($request))->getMethod('prepareForValidation');
+        $method->setAccessible(true);
+        $method->invoke($request);
 
         return $request;
     }
 
-    public function test_normalizes_whatsapp_and_sanitizes_sender_and_email(): void
+    private function validPngUpload(): UploadedFile
     {
-        $req = $this->prepareRequest([
-            'sender_name' => '  Budi Santoso  ',
-            'email' => '  BUDI@Example.com ',
-            'whatsapp' => '0812-3456-7890',
-            'event_id' => '',
-        ]);
-
-        $this->assertSame('Budi Santoso', $req->input('sender_name'));
-        $this->assertSame('budi@example.com', $req->input('email'));
-        $this->assertSame('6281234567890', $req->input('whatsapp'));
-        $this->assertNull($req->input('event_id'));
+        return UploadedFile::fake()->createWithContent(
+            'proof.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+        );
     }
 
-    public function test_rejects_amount_below_minimum_and_invalid_proof_mime(): void
+    public function test_authorize_returns_true(): void
+    {
+        $this->assertTrue((new StoreDonationRequest)->authorize());
+    }
+
+    public function test_prepare_for_validation_normalizes_fields_and_phone_prefixes(): void
+    {
+        $cases = [
+            ['0812-3456-7890', '6281234567890'],
+            ['+62 812 3456 7890', '6281234567890'],
+            ['81234567890', '6281234567890'],
+        ];
+
+        foreach ($cases as [$inputWa, $expectedWa]) {
+            $request = $this->invokePrepare([
+                'type' => '',
+                'donor_name' => '  Budi Santoso  ',
+                'donor_email' => '  BUDI@EXAMPLE.COM  ',
+                'donor_wa' => $inputWa,
+                'message' => '  Semangat hijau!  ',
+            ]);
+
+            $this->assertSame('donation', $request->input('type'));
+            $this->assertSame('Budi Santoso', $request->input('donor_name'));
+            $this->assertSame('budi@example.com', $request->input('donor_email'));
+            $this->assertSame($expectedWa, $request->input('donor_wa'));
+            $this->assertSame('Semangat hijau!', $request->input('message'));
+        }
+    }
+
+    public function test_rules_reject_invalid_amount_event_ticket_without_event_wa_and_proof_file(): void
     {
         $rules = (new StoreDonationRequest)->rules();
-        // Skip exists:events,id DB check in pure unit test by passing null event_id
-        $validator = Validator::make([
-            'event_id' => null,
-            'sender_name' => 'Budi',
-            'email' => 'budi@example.com',
-            'whatsapp' => '6281234567890',
+
+        $invalidPayload = [
+            'type' => 'event_ticket',
+            'donor_name' => 'Budi',
+            'donor_email' => 'budi@example.com',
+            'donor_wa' => '12345',
             'amount' => 5000,
-            'proof_file' => UploadedFile::fake()->create('script.php', 100, 'application/x-php'),
+            'proof_file' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
+        ];
+
+        $validator = Validator::make($invalidPayload, $rules);
+        $this->assertTrue($validator->fails());
+        $this->assertTrue($validator->errors()->has('event_id'));
+        $this->assertTrue($validator->errors()->has('donor_wa'));
+        $this->assertTrue($validator->errors()->has('amount'));
+        $this->assertTrue($validator->errors()->has('proof_file'));
+
+        $oversizedValidator = Validator::make([
+            'type' => 'donation',
+            'donor_name' => 'Budi',
+            'donor_email' => 'budi@example.com',
+            'donor_wa' => '6281234567890',
+            'amount' => 10000,
+            'proof_file' => UploadedFile::fake()->create('big.pdf', 3073, 'application/pdf'),
         ], $rules);
 
-        $this->assertTrue($validator->fails());
-        $this->assertArrayHasKey('amount', $validator->errors()->toArray());
-        $this->assertArrayHasKey('proof_file', $validator->errors()->toArray());
+        $this->assertTrue($oversizedValidator->fails());
+        $this->assertTrue($oversizedValidator->errors()->has('proof_file'));
+
+        $validValidator = Validator::make([
+            'type' => 'donation',
+            'donor_name' => 'Budi',
+            'donor_email' => 'budi@example.com',
+            'donor_wa' => '6281234567890',
+            'amount' => 10000,
+            'proof_file' => $this->validPngUpload(),
+        ], $rules);
+
+        $this->assertFalse($validValidator->fails());
     }
 }

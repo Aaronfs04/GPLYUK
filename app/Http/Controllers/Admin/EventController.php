@@ -7,11 +7,11 @@ use App\Http\Requests\Admin\StoreEventRequest;
 use App\Http\Requests\Admin\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventRegistration;
-use App\Services\EventRegistrationService;
-use App\Services\EventReportExportService;
+use App\Services\Events\EventRegistrationService;
+use App\Services\Exports\EventReportExportService;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,7 +20,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class EventController extends Controller
 {
     public function __construct(
-        protected EventRegistrationService $registrationService
+        protected EventRegistrationService $registrationService,
+        protected MediaStorage $mediaStorage
     ) {}
 
     /**
@@ -32,12 +33,10 @@ class EventController extends Controller
         $search = $request->query('search');
 
         $eventsQuery = Event::query()
-            ->withCount(['registrations as active_registrations_count' => function ($q) {
-                $q->where('status', '!=', 'cancelled');
-            }])
+            ->withCount(['registrations as active_registrations_count' => fn ($q) => $q->where('status', '!=', 'cancelled')])
             ->withCount('registrations');
 
-        if ($status && in_array($status, ['upcoming', 'ongoing', 'completed', 'cancelled'])) {
+        if ($status && in_array($status, ['upcoming', 'ongoing', 'completed', 'cancelled'], true)) {
             $eventsQuery->where('status', $status);
         }
 
@@ -53,10 +52,10 @@ class EventController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        // Append remaining_quota and computed_status to each item
         $events->getCollection()->transform(function (Event $event) {
             $event->remaining_quota = $this->registrationService->getRemainingQuota($event);
             $event->computed_status = $this->registrationService->getComputedStatus($event);
+
             return $event;
         });
 
@@ -70,23 +69,19 @@ class EventController extends Controller
     }
 
     /**
-     * Store a newly created event with banner upload. (GPL-105)
+     * Store a newly created event with WebP banner upload. (GPL-105)
      */
     public function store(StoreEventRequest $request): RedirectResponse
     {
         $validated = $request->validated();
 
-        $bannerUrl = null;
-        if ($request->hasFile('banner_file')) {
-            $disk = config('filesystems.default_public_disk', 'public');
-            $bannerUrl = $this->storeBannerAsWebp($request->file('banner_file'), $disk);
-        }
-
-        $slug = Str::slug($validated['title']) . '-' . Str::lower(Str::random(5));
+        $bannerUrl = $request->hasFile('banner_file')
+            ? $this->mediaStorage->storePublicImageAsWebp($request->file('banner_file'), 'banners')
+            : null;
 
         $event = Event::create([
             'title' => $validated['title'],
-            'slug' => $slug,
+            'slug' => Str::slug($validated['title']) . '-' . Str::lower(Str::random(5)),
             'description' => $validated['description'],
             'location' => $validated['location'],
             'location_type' => $validated['location_type'],
@@ -102,7 +97,6 @@ class EventController extends Controller
             'created_by_id' => auth()->id(),
         ]);
 
-        // Automatically align computed status
         $event->update([
             'status' => $this->registrationService->getComputedStatus($event),
         ]);
@@ -118,17 +112,8 @@ class EventController extends Controller
         $validated = $request->validated();
 
         if ($request->hasFile('banner_file')) {
-            $disk = config('filesystems.default_public_disk', 'public');
-            $newBannerUrl = $this->storeBannerAsWebp($request->file('banner_file'), $disk);
-
-            // Delete old banner if stored locally on disk
-            if ($event->banner_url) {
-                $oldPath = str_replace(Storage::disk($disk)->url(''), '', $event->banner_url);
-                if ($oldPath && Storage::disk($disk)->exists($oldPath)) {
-                    Storage::disk($disk)->delete($oldPath);
-                }
-            }
-
+            $newBannerUrl = $this->mediaStorage->storePublicImageAsWebp($request->file('banner_file'), 'banners');
+            $this->mediaStorage->deletePublicUrl($event->banner_url);
             $validated['banner_url'] = $newBannerUrl;
         }
 
@@ -155,18 +140,11 @@ class EventController extends Controller
 
         if ($registrationsCount > 0) {
             $event->update(['status' => 'cancelled']);
+
             return redirect()->back()->with('success', "Kegiatan sudah memiliki {$registrationsCount} pendaftar, sehingga status diubah menjadi Dibatalkan (tidak dihapus fisik).");
         }
 
-        // Delete banner file if exists
-        if ($event->banner_url) {
-            $disk = config('filesystems.default_public_disk', 'public');
-            $path = str_replace(Storage::disk($disk)->url(''), '', $event->banner_url);
-            if ($path && Storage::disk($disk)->exists($path)) {
-                Storage::disk($disk)->delete($path);
-            }
-        }
-
+        $this->mediaStorage->deletePublicUrl($event->banner_url);
         $event->delete();
 
         return redirect()->back()->with('success', 'Kegiatan berhasil dihapus.');
@@ -185,44 +163,26 @@ class EventController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $guestRegistrants = $registrations->whereNull('user_id')->map(function (EventRegistration $reg) {
-            $displayStatus = 'registered';
-            if ($reg->status === 'cancelled') {
-                $displayStatus = 'cancelled';
-            } elseif ($reg->attendance && $reg->attendance->revoked_at === null) {
-                $displayStatus = 'attended';
-            }
+        $guestRegistrants = $registrations->whereNull('user_id')->map(fn (EventRegistration $reg) => [
+            'id' => $reg->id,
+            'guest_name' => $reg->guest_name,
+            'guest_email' => $reg->guest_email,
+            'guest_wa' => $reg->guest_wa,
+            'answers' => $reg->answers ?? [],
+            'approval_status' => $reg->approval_status,
+            'display_status' => $this->resolveDisplayStatus($reg),
+            'check_in_time' => $reg->attendance?->check_in_time?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'whatsapp_url' => $this->registrationService->generateWhatsAppUrl($reg),
+        ])->values();
 
-            return [
-                'id' => $reg->id,
-                'guest_name' => $reg->guest_name,
-                'guest_email' => $reg->guest_email,
-                'guest_wa' => $reg->guest_wa,
-                'answers' => $reg->answers ?? [],
-                'approval_status' => $reg->approval_status,
-                'display_status' => $displayStatus,
-                'check_in_time' => $reg->attendance?->check_in_time ? $reg->attendance->check_in_time->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') : null,
-                'whatsapp_url' => $this->registrationService->generateWhatsAppUrl($reg),
-            ];
-        })->values();
-
-        $volunteerRegistrants = $registrations->whereNotNull('user_id')->map(function (EventRegistration $reg) {
-            $displayStatus = 'registered';
-            if ($reg->status === 'cancelled') {
-                $displayStatus = 'cancelled';
-            } elseif ($reg->attendance && $reg->attendance->revoked_at === null) {
-                $displayStatus = 'attended';
-            }
-
-            return [
-                'id' => $reg->id,
-                'user' => $reg->user,
-                'answers' => $reg->answers ?? [],
-                'approval_status' => $reg->approval_status,
-                'display_status' => $displayStatus,
-                'check_in_time' => $reg->attendance?->check_in_time ? $reg->attendance->check_in_time->timezone('Asia/Jakarta')->format('Y-m-d H:i:s') : null,
-            ];
-        })->values();
+        $volunteerRegistrants = $registrations->whereNotNull('user_id')->map(fn (EventRegistration $reg) => [
+            'id' => $reg->id,
+            'user' => $reg->user,
+            'answers' => $reg->answers ?? [],
+            'approval_status' => $reg->approval_status,
+            'display_status' => $this->resolveDisplayStatus($reg),
+            'check_in_time' => $reg->attendance?->check_in_time?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+        ])->values();
 
         return Inertia::render('Admin/Events/Registrants', [
             'event' => $event,
@@ -250,8 +210,7 @@ class EventController extends Controller
             abort(404, 'Data pendaftaran tidak cocok dengan kegiatan.');
         }
 
-        $note = $request->input('admin_note');
-        $this->registrationService->rejectGuest($registration, $note);
+        $this->registrationService->rejectGuest($registration, $request->input('admin_note'));
 
         return redirect()->back()->with('success', "Pendaftar {$registration->guest_name} ditolak.");
     }
@@ -262,65 +221,19 @@ class EventController extends Controller
     public function export(Request $request, Event $event, EventReportExportService $exportService): StreamedResponse
     {
         $format = $request->query('format', 'xlsx');
-        if (! in_array($format, ['xlsx', 'csv'])) {
+        if (! in_array($format, ['xlsx', 'csv'], true)) {
             $format = 'csv';
         }
 
         return $exportService->export($event, $format);
     }
 
-    /**
-     * Convert uploaded banner to WebP using native PHP GD when available. (GPL-105)
-     * // ponytail: graceful fallback to original extension if php-gd lacks imagewebp or fake upload bytes aren't decodable
-     */
-    private function storeBannerAsWebp(\Illuminate\Http\UploadedFile $file, string $disk): string
+    private function resolveDisplayStatus(EventRegistration $reg): string
     {
-        $ext = strtolower($file->extension());
-
-        if (function_exists('imagewebp')) {
-            if ($ext === 'webp') {
-                $path = $file->storeAs('banners', Str::uuid() . '.webp', $disk);
-
-                return Storage::disk($disk)->url($path);
-            }
-
-            $realPath = $file->getRealPath();
-            $img = null;
-            if ($realPath && in_array($ext, ['jpg', 'jpeg'], true) && function_exists('imagecreatefromjpeg')) {
-                $img = @imagecreatefromjpeg($realPath);
-            } elseif ($realPath && $ext === 'png' && function_exists('imagecreatefrompng')) {
-                $img = @imagecreatefrompng($realPath);
-                if ($img) {
-                    if (function_exists('imagepalettetotruecolor')) {
-                        imagepalettetotruecolor($img);
-                    }
-                    imagealphablending($img, true);
-                    imagesavealpha($img, true);
-                }
-            }
-
-            if ($img) {
-                $tmpPath = tempnam(sys_get_temp_dir(), 'gpl_webp_');
-                $ok = $tmpPath !== false && imagewebp($img, $tmpPath, 82);
-                imagedestroy($img);
-
-                if ($ok) {
-                    $targetPath = 'banners/' . Str::uuid() . '.webp';
-                    Storage::disk($disk)->put($targetPath, file_get_contents($tmpPath));
-                    @unlink($tmpPath);
-
-                    return Storage::disk($disk)->url($targetPath);
-                }
-
-                if ($tmpPath !== false) {
-                    @unlink($tmpPath);
-                }
-            }
+        if ($reg->status === 'cancelled') {
+            return 'cancelled';
         }
 
-        $filename = Str::uuid() . '.' . $file->extension();
-        $path = $file->storeAs('banners', $filename, $disk);
-
-        return Storage::disk($disk)->url($path);
+        return $reg->attendance && $reg->attendance->revoked_at === null ? 'attended' : 'registered';
     }
 }

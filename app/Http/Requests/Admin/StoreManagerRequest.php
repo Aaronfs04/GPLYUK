@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\PhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
@@ -20,26 +21,10 @@ class StoreManagerRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $normalizedPhone = null;
-
-        if (is_string($this->phone_number)) {
-            $cleaned = preg_replace('/[^0-9]/', '', $this->phone_number);
-
-            if (str_starts_with($cleaned, '08')) {
-                $normalizedPhone = '628'.substr($cleaned, 2);
-            } elseif (str_starts_with($cleaned, '628')) {
-                $normalizedPhone = $cleaned;
-            } elseif (str_starts_with($cleaned, '8')) {
-                $normalizedPhone = '628'.substr($cleaned, 1);
-            } else {
-                $normalizedPhone = $cleaned;
-            }
-        }
-
         $this->merge([
             'name' => is_string($this->name) ? trim($this->name) : $this->name,
             'email' => is_string($this->email) ? strtolower(trim($this->email)) : $this->email,
-            'phone_number' => $normalizedPhone,
+            'phone_number' => PhoneNumber::normalize($this->phone_number),
         ]);
     }
 
