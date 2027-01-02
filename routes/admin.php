@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\Cms\ArticleController;
 use App\Http\Controllers\Admin\Cms\GalleryController;
 use App\Http\Controllers\Admin\Cms\OrgMemberController;
 use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\GamificationController;
 use App\Http\Controllers\Admin\RecruitmentController;
 use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\UserController;
@@ -59,6 +60,13 @@ Route::middleware(['role:admin', 'verified'])->group(function () {
     Route::patch('/admin/transaksi/{donation}/verify', [TransactionController::class, 'verify'])->name('admin.transactions.verify');
     Route::post('/admin/transaksi/settings', [TransactionController::class, 'updateSettings'])->name('admin.transactions.settings.update');
     Route::get('/admin/transaksi/export', [TransactionController::class, 'export'])->name('admin.transactions.export');
+
+    // Gamification, Master Badges & Volunteer Analytics (GPL-132..136)
+    Route::get('/admin/gamifikasi', [GamificationController::class, 'index'])->name('admin.gamification.index');
+    Route::post('/admin/gamifikasi/badges', [GamificationController::class, 'store'])->name('admin.gamification.badges.store');
+    Route::put('/admin/gamifikasi/badges/{badge}', [GamificationController::class, 'update'])->name('admin.gamification.badges.update');
+    Route::delete('/admin/gamifikasi/badges/{badge}', [GamificationController::class, 'destroy'])->name('admin.gamification.badges.destroy');
+    Route::post('/admin/gamifikasi/award', [GamificationController::class, 'awardManual'])->name('admin.gamification.award');
 });
 
 // Shared Authenticated Pre-Signed Private Asset Routes (Admin or Owner Anti-IDOR)

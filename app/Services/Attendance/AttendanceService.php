@@ -6,10 +6,14 @@ use App\Models\Attendance;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\User;
+use App\Services\Gamification\GamificationService;
 use Illuminate\Database\Eloquent\Builder;
 
 class AttendanceService
 {
+    public function __construct(
+        private GamificationService $gamificationService
+    ) {}
     /**
      * Build attendance portal view data scoped to the logged-in Manager/DPI authority.
      */
@@ -42,7 +46,7 @@ class AttendanceService
             ->with(['user.division:id,name', 'attendance'])
             ->get()
             ->map(function (EventRegistration $reg) {
-                $isPresent = $reg->attendance !== null && $reg->attendance->revoked_at === null;
+                $isPresent = $reg->attendance !== null && $reg->attendance->revoked_at === null; //soft?
 
                 return [
                     'registration_id' => $reg->id,
@@ -111,6 +115,8 @@ class AttendanceService
             abort(403, 'Anda tidak memiliki hak akses untuk mengabsen relawan dari divisi ini.');
         }
 
+        $awardedBadges = [];
+
         if ($present) {
             $attendance = Attendance::updateOrCreate(
                 ['registration_id' => $registration->id],
@@ -122,6 +128,15 @@ class AttendanceService
                 ]
             );
             $checkInTime = $attendance->check_in_time?->toISOString();
+
+            if ($registration->user_id !== null && $registration->user) {
+                $newBadges = $this->gamificationService->evaluateAutoBadges($registration->user);
+                $awardedBadges = array_map(fn ($badge) => [
+                    'id' => $badge->id,
+                    'name' => $badge->name,
+                    'reward_points' => (int) $badge->reward_points,
+                ], $newBadges);
+            }
         } else {
             Attendance::where('registration_id', $registration->id)->update([
                 'revoked_at' => now(),
@@ -135,6 +150,7 @@ class AttendanceService
             'registration_id' => $registration->id,
             'is_present' => $present,
             'check_in_time' => $checkInTime,
+            'awarded_badges' => $awardedBadges,
             'summary' => $this->computeScopedSummary($event, $manager),
         ];
     }

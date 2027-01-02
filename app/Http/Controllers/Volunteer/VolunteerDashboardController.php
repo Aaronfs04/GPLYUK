@@ -3,14 +3,19 @@
 namespace App\Http\Controllers\Volunteer;
 
 use App\Http\Controllers\Controller;
+use App\Services\Gamification\GamificationService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VolunteerDashboardController extends Controller
 {
+    public function __construct(
+        private GamificationService $gamificationService
+    ) {}
+
     /**
-     * Tampilkan Dashboard Relawan dengan profil, riwayat keikutsertaan event & status presensi.
+     * Tampilkan Dashboard Relawan dengan profil, riwayat keikutsertaan event, status presensi, badge & notifikasi.
      */
     public function index(Request $request): Response
     {
@@ -48,11 +53,25 @@ class VolunteerDashboardController extends Controller
                 ];
             });
 
+        $gamification = $this->gamificationService->getVolunteerBadgesData($profile);
+
+        $unreadNotifications = $profile->unreadNotifications()
+            ->latest()
+            ->get()
+            ->map(fn ($notification) => [
+                'id' => $notification->id,
+                'type' => $notification->data['type'] ?? $notification->type,
+                'data' => $notification->data,
+                'created_at' => $notification->created_at?->toISOString(),
+            ])
+            ->values();
+
         return Inertia::render('Volunteer/Dashboard', [
             'profile' => $profile,
             'registrations' => $registrations,
-            'badges' => [],
-            'unreadNotifications' => [],
+            'badges' => $gamification['badges'],
+            'gamificationStats' => $gamification['stats'],
+            'unreadNotifications' => $unreadNotifications,
         ]);
     }
 }

@@ -11,7 +11,15 @@ class Badge extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['id'];
+    protected $fillable = [
+        'name',
+        'description',
+        'image_url',
+        'min_attendance',
+        'reward_points',
+        'is_active',
+        'created_at',
+    ];
 
     protected function casts(): array
     {

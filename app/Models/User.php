@@ -79,6 +79,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Event::class, 'created_by_id');
     }
 
+    public function badges()
+    {
+        return $this->belongsToMany(Badge::class, 'user_badges')
+            ->withPivot(['awarded_by_id', 'note', 'awarded_at']);
+    }
+
     public function hasRole(string|array $roles): bool
     {
         $slug = $this->role?->slug;
